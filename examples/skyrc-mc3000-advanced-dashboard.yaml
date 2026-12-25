@@ -7,7 +7,7 @@
 #
 # First copy the three modules from this repository to /config/www/mc3000/
 # and register each as type: module under Settings > Dashboards > Resources:
-#   /local/mc3000/mc3000-programs-card.js?v=1
+#   /local/mc3000/mc3000-programs-card.js?v=2
 #   /local/mc3000/mc3000-batteries-card.js?v=1
 #   /local/mc3000/mc3000-curve-card.js?v=1
 # Increment the URL version when updating the files. No other custom cards,
@@ -27,11 +27,9 @@
 # The optional Battery lab view and its overview navigation badge may be removed
 # if you do not want physical-cell records or managed quality tests.
 #
-# The first view contains exactly four sections: one column per physical slot
-# on wide screens, naturally reflowing to fewer columns on smaller screens.
-# Start uses the program already configured on the charger. Applying a saved
-# profile never starts a slot. Start buttons are shown only for ready slots
-# while phone access is off; backend checks remain authoritative.
+# A full-width quick card sits above the four slot columns. Standalone Start
+# buttons use the settings already on the charger. Apply leaves the slots
+# stopped unless the user explicitly chooses Apply and start.
 title: SkyRC MC3000
 views:
   - title: Slots
@@ -46,7 +44,7 @@ views:
         text_only: true
         content: |-
           # MC3000
-          Choose a saved program, apply its parameters, then start the slot.
+          Use one program for all four cells or control each slot below.
     badges:
       - type: entity
         entity: switch.skyrc_mc3000_companion_app_mode
@@ -74,6 +72,14 @@ views:
           action: navigate
           navigation_path: /dashboard-mc3000/batteries
     sections:
+      - type: grid
+        column_span: 4
+        cards:
+          - type: custom:mc3000-programs-card
+            mode: quick
+            grid_options:
+              columns: full
+              rows: auto
       - type: grid
         cards:
           - type: heading

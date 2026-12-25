@@ -187,6 +187,11 @@ MAX_DISCHARGE_CURRENT_A = 2.0
 MULTISLOT_LITHIUM_DISCHARGE_CURRENT_A = 1.0
 
 
+def slot_mask(slots):
+    """Convert validated, one-based HA slot numbers to a BLE target mask."""
+    return sum(1 << (slot - 1) for slot in set(slots))
+
+
 def default_program(battery_type="liion", operation="charge"):
     """Return a fresh complete program using official app defaults."""
     if (

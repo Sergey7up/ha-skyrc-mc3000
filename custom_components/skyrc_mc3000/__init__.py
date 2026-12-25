@@ -67,8 +67,7 @@ async def async_setup_entry(hass, entry):
 
 async def _async_setup_owned_entry(hass, entry, data, coordinator_class):
     data["library_log_filter"] = install_library_log_filter()
-    coordinator = coordinator_class(hass, entry.data[CONF_ADDRESS])
-    coordinator.config_entry_id = entry.entry_id
+    coordinator = coordinator_class(hass, entry.data[CONF_ADDRESS], entry=entry)
     data["coordinator"] = coordinator
     coordinator.telemetry = create_telemetry(hass, entry)
     await coordinator.telemetry.async_load()

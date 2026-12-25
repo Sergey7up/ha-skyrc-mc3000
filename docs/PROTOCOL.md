@@ -19,7 +19,7 @@ The BLE service is `0000ffe0-0000-1000-8000-00805f9b34fb`; writes and notificati
 |---|---|---|
 | `0x05` | Start configured slot program | Implemented. Byte 2 is a slot mask. HA checks reported state after starting. |
 | `0xFE` | Stop slots | Implemented. HA sends individual slot stops and verifies the result. This avoids firmware differences reported for the all-slot mask. |
-| `0x11` | Write a complete work program | Implemented. One 40-byte structure, sent as two consecutive 20-byte writes with a short gap. The checksum is byte 39. Applying a profile does not implicitly start it. |
+| `0x11` | Write a complete work program | Implemented. One 40-byte structure, sent as two consecutive 20-byte writes with a short gap. The checksum is byte 39. The slot mask covers the full selection. A separate start command follows only on explicit request. |
 | `0x55` | Read slot telemetry | Implemented. Request byte 2 is a zero-based slot index, not a mask. |
 | `0x56` | Read voltage curve | Implemented. The response is 245 bytes, including 120 voltage samples; it has no trailing checksum. |
 | `0x57` | Read firmware/hardware version | Implemented. The known version-response checksum quirk is handled separately. |
@@ -141,7 +141,7 @@ The ESP32 project's advanced behavior also lives in its [ESPHome YAML](https://g
 
 | Workflow | This integration |
 |---|---|
-| Named full profiles, per-slot/group apply and start/stop | Supported; apply and start are separate actions. |
+| Named full profiles, per-slot/group apply and start/stop | Supported. Apply alone or explicitly request a verified group start after upload. |
 | Physical-cell records, slot assignments, notes, favorites and colors | Supported. Model/type text is stored per cell; there is no shared normalized model catalog. |
 | Explicit capacity, IR and multi-stage quality tests | Supported, including rest phases and optional 24-hour voltage-drift observation. Voltage drift is not converted into percentage capacity loss. |
 | Last observed charge/discharge capacities | Supported with continuity metadata; not a guarantee of an unobserved final result. |

@@ -115,7 +115,7 @@ class FakeCharger:
         self.commands = []
         self.update_count = 0
         self.disconnect_on_update = False
-        self.fail_write_channel = None
+        self.fail_write_mask = None
         self.write_errors = []
         self.before_write = None
 
@@ -131,8 +131,8 @@ class FakeCharger:
     async def stop_charge(self, channel):
         self.commands.append(("stop", channel))
 
-    async def write_program(self, channel, program):
-        self.commands.append(("write", channel, program))
+    async def write_program_multi(self, mask, program):
+        self.commands.append(("write", mask, program))
         if self.before_write is not None:
             await self.before_write()
         if self.write_errors:
@@ -140,7 +140,7 @@ class FakeCharger:
             if error is not None:
                 self.is_connected = False
                 raise error
-        if channel == self.fail_write_channel:
+        if mask == self.fail_write_mask:
             raise ConnectionError("Simulated incomplete BLE program upload")
 
     async def start_charge(self, channel):
@@ -167,6 +167,26 @@ class FakeCoordinator:
         state = self.states.get(f"select.skyrc_mc3000_slot_{slot}_expected_chemistry")
         value = state.state if state is not None else "any"
         return "any" if value in ("", "unknown", "unavailable") else value
+
+    def _check_start_cells(self, channels, slots, program):
+        if any(channels[s - 1].voltage < 0.5 for s in slots):
+            raise HomeAssistantError("Cell missing")
+
+    async def _sync_confirmed_chemistry(self, previous, chemistry, context):
+        assert self.control_lock.locked()
+        self.charger.commands.append(("confirm", previous, chemistry))
+        for slot in previous:
+            self.states[f"select.skyrc_mc3000_slot_{slot}_expected_chemistry"] = (
+                SimpleNamespace(state=chemistry)
+            )
+
+    async def _start_slots_locked(self, slots, charger, *, uploaded):
+        assert self.control_lock.locked() and charger is self.charger
+        assert all(
+            self._expected_chemistry(s) == uploaded["battery_type"] for s in slots
+        )
+        assert not getattr(self, "quality", None) or self.quality.held
+        charger.commands.append(("start", slots))
 
     async def _ensure_charger(self):
         assert self.control_lock.locked(), (
@@ -421,7 +441,7 @@ async def test_apply_rejects_unknown_reported_program_before_any_command(environ
     assert e.coordinator.charger.commands == []
 
 
-async def test_apply_sends_full_program_once_per_slot_without_start(environment):
+async def test_apply_sends_one_masked_program_without_start(environment):
     e = environment
     profile_id = await save(e.library)
     e.coordinator.charger.state.channels[2].status = 4
@@ -432,9 +452,8 @@ async def test_apply_sends_full_program_once_per_slot_without_start(environment)
     commands = e.coordinator.charger.commands
     assert [(command[0], command[1]) for command in commands] == [
         ("stop", 0),
-        ("write", 0),
         ("stop", 2),
-        ("write", 2),
+        ("write", 5),
     ]
     for command in commands:
         if command[0] == "write":
@@ -489,7 +508,7 @@ async def test_failed_storage_mutations_preserve_existing_state(environment, ope
     assert library.snapshot() == before
 
 
-async def test_partial_upload_keeps_only_confirmed_receipts_and_never_starts(
+async def test_failed_masked_upload_invalidates_the_whole_group_and_never_starts(
     environment,
 ):
     e = environment
@@ -497,11 +516,10 @@ async def test_partial_upload_keeps_only_confirmed_receipts_and_never_starts(
     e.library.applied = {
         slot: ("Попередня", e.coordinator.charger, program()) for slot in (1, 2)
     }
-    e.coordinator.charger.fail_write_channel = 1
+    e.coordinator.charger.fail_write_mask = 3
     with pytest.raises(ConnectionError):
         await e.library.apply(call(profile_id=profile_id, slots=[1, 2]))
-    assert e.library.applied[1][0] == "Нова"
-    assert 2 not in e.library.applied
+    assert e.library.applied == {}
     assert all(command[0] != "start" for command in e.coordinator.charger.commands)
     assert not e.coordinator.control_lock.locked()
 
@@ -524,11 +542,11 @@ async def test_ble_upload_retries_once_on_new_idle_connection_without_start(
     assert recovered.update_count == 1, "Retry must read fresh slot status"
     assert [(item[0], item[1]) for item in original.commands] == [
         ("stop", 0),
-        ("write", 0),
+        ("write", 1),
     ]
     assert [(item[0], item[1]) for item in recovered.commands] == [
         ("stop", 0),
-        ("write", 0),
+        ("write", 1),
     ]
     assert original.commands[1][2] == recovered.commands[1][2]
     assert e.library.applied[1][0] == "Повторна передача"
@@ -609,7 +627,7 @@ async def test_cancelled_upload_is_not_retried(environment):
     assert e.library.applied == {}
     assert [(item[0], item[1]) for item in e.coordinator.charger.commands] == [
         ("stop", 0),
-        ("write", 0),
+        ("write", 1),
     ]
     assert not e.coordinator.control_lock.locked()
 
@@ -711,7 +729,7 @@ async def test_apply_releases_quality_reservation_on_failure(environment, failur
     reservation = FakeQualityReservation()
     e.coordinator.quality = reservation
     if failure == "transport":
-        e.coordinator.charger.fail_write_channel = 0
+        e.coordinator.charger.fail_write_mask = 1
         expected = ConnectionError
     elif failure == "storage":
         e.library.store.fail_next = True
@@ -729,3 +747,111 @@ async def test_apply_releases_quality_reservation_on_failure(environment, failur
     assert not e.coordinator.control_lock.locked()
     await asyncio.wait_for(reservation.start_quality(), 1)
     assert reservation.start_entered.is_set()
+
+
+async def test_one_confirmation_changes_policy_and_starts_in_one_reservation(
+    environment,
+):
+    e = environment
+    e.coordinator.quality = FakeQualityReservation()
+    for slot in range(1, 5):
+        e.states[f"select.skyrc_mc3000_slot_{slot}_expected_chemistry"] = (
+            SimpleNamespace(state="liion")
+        )
+    profile_id = await save(
+        e.library, "LiFe", battery_type="life", charge_voltage=3600, charge_current=0.6
+    )
+    result = await e.library.apply(
+        call(
+            profile_id=profile_id,
+            slots=[1, 2, 3, 4],
+            revision=e.library.revision,
+            confirmed_chemistry="life",
+            start=True,
+        )
+    )
+    commands = e.coordinator.charger.commands
+    assert [c[0] for c in commands] == ["stop"] * 4 + ["write", "confirm", "start"]
+    assert commands[4][1] == 15
+    assert commands[4][2].charge_current == 0.6
+    assert result == {"sent": True, "slots": [1, 2, 3, 4], "started": True}
+    assert e.library.selected == {str(slot): profile_id for slot in range(1, 5)}
+    assert e.coordinator.refreshes == 0
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"start": True},
+        {"confirmed_chemistry": "life"},
+        {"revision": 0, "confirmed_chemistry": "liion", "start": True},
+    ],
+)
+async def test_confirmation_must_match_reviewed_profile(environment, kwargs):
+    e = environment
+    profile_id = await save(e.library)
+    with pytest.raises(HomeAssistantError):
+        await e.library.apply(call(profile_id=profile_id, slots=[1, 4], **kwargs))
+    assert not e.coordinator.charger.commands
+
+
+async def test_edit_while_waiting_for_charger_aborts_confirmed_start(environment):
+    e = environment
+    reservation = e.coordinator.quality = FakeQualityReservation()
+    profile_id = await save(e.library)
+    async with e.coordinator.control_lock:
+        task = asyncio.create_task(
+            e.library.apply(
+                call(
+                    profile_id=profile_id,
+                    slots=[1, 2],
+                    revision=e.library.revision,
+                    confirmed_chemistry="liion",
+                    start=True,
+                )
+            )
+        )
+        await asyncio.wait_for(reservation.entered.wait(), 1)
+        await e.library.save(
+            call(
+                profile_id=profile_id,
+                name="Edited",
+                program=program(charge_current=1.5),
+            )
+        )
+    with pytest.raises(HomeAssistantError, match="library has changed"):
+        await task
+    assert not e.coordinator.charger.commands
+
+
+@pytest.mark.parametrize("failure", ["empty", "upload", "save", "retry_busy"])
+async def test_group_failure_never_starts(environment, failure):
+    e = environment
+    profile_id = await save(e.library)
+    charger = e.coordinator.charger
+    if failure == "empty":
+        charger.state.channels[3].voltage = 0
+    elif failure == "upload":
+        charger.fail_write_mask = 15
+    elif failure == "save":
+        e.library.store.fail_next = True
+    else:
+        charger.write_errors = [e.module.BleakError("No mask ACK")]
+        recovered = FakeCharger()
+        recovered.state.channels[3].status = 1
+        e.coordinator.reconnected_charger = recovered
+    with pytest.raises((HomeAssistantError, OSError)):
+        await e.library.apply(
+            call(
+                profile_id=profile_id,
+                slots=[1, 2, 3, 4],
+                confirmed_chemistry="liion",
+                start=True,
+            )
+        )
+    assert not any(c[0] == "start" for c in charger.commands)
+    if failure != "save":
+        assert not any(c[0] == "confirm" for c in charger.commands)
+    if failure == "retry_busy":
+        assert not recovered.commands
+    assert not e.library.selected

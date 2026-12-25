@@ -16,8 +16,16 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from skyrc_ble import MC3000_BLUETOOTH_NAMES
 
-from .const import DOMAIN
-from .program_validation import CHEMISTRY_CODES, MODES_BY_CHEMISTRY
+from .const import CONF_COMPANION_APP_MODE, DOMAIN
+from .program_validation import (
+    CHARGE_VOLTAGE_RANGES_MV,
+    CHEMISTRY_CODES,
+    DISCHARGE_VOLTAGE_RANGES_MV,
+    LITHIUM_CHEMISTRIES,
+    MODES_BY_CHEMISTRY,
+    MULTISLOT_LITHIUM_DISCHARGE_CURRENT_A,
+    slot_mask,
+)
 from .protocol import MC3000Client as Mc3000
 
 _LOGGER = logging.getLogger(__name__)
@@ -29,12 +37,15 @@ UPDATE_INTERVAL = timedelta(seconds=10)
 class SkyrcMc3000Coordinator(DataUpdateCoordinator):
     """Coordinator for SkyRC MC3000 polling."""
 
-    def __init__(self, hass: HomeAssistant, address: str) -> None:
+    def __init__(self, hass: HomeAssistant, address: str, *, entry=None) -> None:
+        # Restore before the platforms subscribe or the first scan can take BLE.
+        self._entry = entry
+        self.pause_polling = bool(entry and entry.data.get(CONF_COMPANION_APP_MODE))
         super().__init__(
             hass,
             _LOGGER,
             name=DOMAIN,
-            update_interval=UPDATE_INTERVAL,
+            update_interval=None if self.pause_polling else UPDATE_INTERVAL,
         )
         self.hass = hass
         self.address = address
@@ -42,7 +53,7 @@ class SkyrcMc3000Coordinator(DataUpdateCoordinator):
         self.programs = None
         self.quality = None
         self.telemetry = None
-        self.config_entry_id = None
+        self.config_entry_id = entry.entry_id if entry else None
         self._closed = False
         self._last_success_monotonic = 0.0
         self.last_seen = None
@@ -51,7 +62,6 @@ class SkyrcMc3000Coordinator(DataUpdateCoordinator):
         self.charger: Mc3000 | None = None
         self._last_device = None
         self._last_good_data = None
-        self.pause_polling = False
         self.voltage_curves: dict[int, dict] = {}
         self._last_slot_currents: dict[int, float | None] = {}
         self._slot_current_zero_elapsed: dict[int, int | None] = {}
@@ -192,18 +202,38 @@ class SkyrcMc3000Coordinator(DataUpdateCoordinator):
                 except Exception as err:
                     _LOGGER.warning("SkyRC MC3000 telemetry flush failed: %r", err)
 
+    def _set_phone_access(self, enabled: bool) -> None:
+        if self._entry is not None:
+            self.hass.config_entries.async_update_entry(
+                self._entry,
+                data={**self._entry.data, CONF_COMPANION_APP_MODE: enabled},
+            )
+        self.pause_polling = enabled
+        self.update_interval = None if enabled else UPDATE_INTERVAL
+
+    def _paused_data(self) -> dict:
+        return {
+            **(self._last_good_data or {}),
+            "connection": {
+                "connected": False,
+                "stale": True,
+                "last_seen": self.last_seen,
+                "error": "companion_app_mode" if self.pause_polling else "unloaded",
+            },
+        }
+
     async def async_enable_companion_app_mode(self) -> None:
         """Wait for the current transaction, then release BLE for the phone."""
         async with self._manual_control([1, 2, 3, 4], "companion"):
             async with self.control_lock:
-                self.pause_polling = True
+                self._set_phone_access(True)
                 await self._discard_charger_locked()
-        self.async_update_listeners()
+                self.async_set_updated_data(self._paused_data())
 
     async def async_disable_companion_app_mode(self) -> None:
         """Resume with fresh discovery after companion app use."""
         async with self.control_lock:
-            self.pause_polling = False
+            self._set_phone_access(False)
             await self._discard_charger_locked()
         await self.async_request_refresh()
 
@@ -221,11 +251,14 @@ class SkyrcMc3000Coordinator(DataUpdateCoordinator):
     def _enum_name(value) -> str:
         return str(getattr(value, "name", value)).lower()
 
-    def _expected_chemistry(self, slot: int) -> str:
+    def _chemistry_entity_id(self, slot: int) -> str | None:
         """Resolve the policy by stable identity, including renamed entities."""
         registry = er.async_get(self.hass)
         unique_id = f"skyrc_mc3000_{self.address}_slot_{slot}_expected_chemistry"
-        entity_id = registry.async_get_entity_id("select", DOMAIN, unique_id)
+        return registry.async_get_entity_id("select", DOMAIN, unique_id)
+
+    def _expected_chemistry(self, slot: int) -> str:
+        entity_id = self._chemistry_entity_id(slot)
         state = self.hass.states.get(entity_id) if entity_id else None
         value = state.state if state is not None else None
         if value != "any" and value not in CHEMISTRY_CODES:
@@ -235,6 +268,33 @@ class SkyrcMc3000Coordinator(DataUpdateCoordinator):
                 "(or explicitly select 'any')."
             )
         return value
+
+    async def _sync_confirmed_chemistry(self, previous, chemistry, context):
+        """Only change the selected policies after a matching upload ACK."""
+        targets = []
+        for slot, old in previous.items():
+            current = self._expected_chemistry(slot)
+            if current == chemistry:
+                continue
+            if current != old:
+                raise HomeAssistantError(
+                    f"Slot {slot}: expected chemistry changed during upload"
+                )
+            targets.append(self._chemistry_entity_id(slot))
+        if targets:
+            await self.hass.services.async_call(
+                "select",
+                "select_option",
+                {"option": chemistry},
+                target={"entity_id": targets},
+                blocking=True,
+                context=context,
+            )
+        for slot in previous:
+            if self._expected_chemistry(slot) != chemistry:
+                raise HomeAssistantError(
+                    f"Slot {slot}: could not set the confirmed chemistry"
+                )
 
     def _applied_program(self, slot: int, charger):
         applied = self.programs.applied.get(slot) if self.programs else None
@@ -327,88 +387,123 @@ class SkyrcMc3000Coordinator(DataUpdateCoordinator):
             )
         return data
 
+    @staticmethod
+    def _check_start_cells(channels, slots, program):
+        """Reject empty or clearly incompatible slots, not infer cell chemistry."""
+        chemistry = program["battery_type"]
+        low = DISCHARGE_VOLTAGE_RANGES_MV[chemistry][0]
+        high = CHARGE_VOLTAGE_RANGES_MV[chemistry][1] + 100
+        for slot in slots:
+            voltage = getattr(channels[slot - 1], "voltage", None)
+            if voltage is None or not low <= voltage * 1000 <= high:
+                raise HomeAssistantError(
+                    f"Slot {slot}: check the cell and its voltage for {chemistry}"
+                )
+        if (
+            chemistry in LITHIUM_CHEMISTRIES
+            and program["operation"] != "charge"
+            and program["discharge_current"] > MULTISLOT_LITHIUM_DISCHARGE_CURRENT_A
+            and (
+                len(slots) > 1
+                or any(
+                    channel is not None and int(channel.status) in (1, 2, 3)
+                    for channel in channels
+                )
+            )
+        ):
+            raise HomeAssistantError(
+                "Lithium discharge above 1 A requires a single active slot"
+            )
+
     async def async_start_slots(self, slots: list[int]) -> None:
         """Preflight every requested slot, then start and verify reported program."""
         slots = self._validated_slots(slots)
-        async with self._manual_control(slots, "start"):
-            await self._start_slots_with_quality_lock(slots)
-
-    async def _start_slots_with_quality_lock(self, slots: list[int]) -> None:
-        """Quality reservation is held for the entire physical transaction."""
-        async with self.control_lock:
+        async with self._manual_control(slots, "start"), self.control_lock:
             charger = await self._connected_charger_locked()
+            await self._start_slots_locked(slots, charger)
+
+    async def _start_slots_locked(self, slots, charger, *, uploaded=None) -> None:
+        """Keep a combined upload/start on one live connection under both locks."""
+        if not charger.is_connected or self.charger is not charger:
+            raise HomeAssistantError(
+                "Connection lost before starting. Apply the profile again"
+            )
+        data = await self._read_locked(charger)
+        if not charger.is_connected:
+            raise UpdateFailed("SkyRC MC3000 disconnected before starting")
+        if uploaded is not None:
+            self._check_start_cells(data["channels"], slots, uploaded)
+        # Check the whole selection before starting any slot.
+        for slot in slots:
+            channel = data["channels"][slot - 1]
+            if channel is None or int(channel.status) not in (0, 4):
+                raise HomeAssistantError(
+                    f"Slot {slot}: a program is already running or the charger reports an error"
+                )
+            reported_chemistry, _ = self._reported_program(channel, slot)
+            program = self._applied_program(slot, charger)
+            if uploaded is not None and program != uploaded:
+                raise HomeAssistantError(f"Slot {slot}: upload confirmation lost")
+            actual = program["battery_type"] if program else reported_chemistry
+            expected = self._expected_chemistry(slot)
+            if (uploaded is not None or expected != "any") and actual != expected:
+                raise HomeAssistantError(
+                    f"Slot {slot}: expected {expected}, but the program uses {actual}"
+                )
+        try:
+            # Even a timed-out group ACK may have started every requested slot.
+            if len(slots) == 1:
+                await charger.start_charge(slots[0] - 1)
+            else:
+                await charger.start_charge_multi(slot_mask(slots))
+            await asyncio.sleep(0.75)
             data = await self._read_locked(charger)
-            if not charger.is_connected:
-                raise UpdateFailed("SkyRC MC3000 disconnected before starting")
-            # Check the whole selection before starting any slot.
             for slot in slots:
                 channel = data["channels"][slot - 1]
-                if channel is None or int(channel.status) not in (0, 4):
-                    raise HomeAssistantError(
-                        f"Slot {slot}: a program is already running or the charger reports an error"
-                    )
-                reported_chemistry, _ = self._reported_program(channel, slot)
                 program = self._applied_program(slot, charger)
-                actual = program["battery_type"] if program else reported_chemistry
-                expected = self._expected_chemistry(slot)
-                if expected != "any" and actual != expected:
+                if channel is None:
                     raise HomeAssistantError(
-                        f"Slot {slot}: expected {expected}, but the program uses {actual}"
+                        f"Slot {slot}: no state confirmation after starting"
                     )
-            started = []
-            try:
-                for slot in slots:
-                    # Include even an uncertain ACK: a timed-out start may have run.
-                    started.append(slot)
-                    await charger.start_charge(slot - 1)
-                await asyncio.sleep(0.75)
-                data = await self._read_locked(charger)
-                for slot in slots:
-                    channel = data["channels"][slot - 1]
-                    program = self._applied_program(slot, charger)
-                    if channel is None:
-                        raise HomeAssistantError(
-                            f"Slot {slot}: no state confirmation after starting"
-                        )
-                    expected = self._expected_chemistry(slot)
-                    actual, actual_mode = self._reported_program(channel, slot)
-                    if expected != "any" and actual != expected:
-                        raise HomeAssistantError(
-                            f"Slot {slot}: the charger reported a different chemistry after starting"
-                        )
-                    if program and (
-                        actual != program["battery_type"]
-                        or actual_mode != program["operation"]
-                    ):
-                        raise HomeAssistantError(
-                            f"Slot {slot}: the charger did not confirm the uploaded program; attempting to stop"
-                        )
-                    if int(channel.status) not in (1, 2, 3, 4):
-                        raise HomeAssistantError(
-                            f"Slot {slot}: the charger did not confirm startup ({self._enum_name(channel.status)})"
-                        )
-            except (Exception, asyncio.CancelledError):
-                # An error on one slot must not leave a partially started group.
-                for slot in started:
-                    try:
-                        if not charger.is_connected:
-                            charger = await self._connected_charger_locked()
-                        await charger.stop_charge(slot - 1)
-                    except Exception as err:
-                        _LOGGER.error(
-                            "SkyRC MC3000: could not confirm emergency stop for slot %s: %r",
-                            slot,
-                            err,
-                        )
-                raise
-            finally:
-                if charger.is_connected:
-                    try:
-                        self.async_set_updated_data(await self._read_locked(charger))
-                    except Exception as err:
-                        _LOGGER.debug(
-                            "SkyRC MC3000 post-command refresh failed: %r", err
-                        )
+                expected = self._expected_chemistry(slot)
+                actual, actual_mode = self._reported_program(channel, slot)
+                if (uploaded is not None or expected != "any") and actual != expected:
+                    raise HomeAssistantError(
+                        f"Slot {slot}: the charger reported a different chemistry after starting"
+                    )
+                if uploaded is not None and program != uploaded:
+                    raise HomeAssistantError(f"Slot {slot}: upload confirmation lost")
+                if program and (
+                    actual != program["battery_type"]
+                    or actual_mode != program["operation"]
+                ):
+                    raise HomeAssistantError(
+                        f"Slot {slot}: the charger did not confirm the uploaded program; attempting to stop"
+                    )
+                if int(channel.status) not in (1, 2, 3, 4):
+                    raise HomeAssistantError(
+                        f"Slot {slot}: the charger did not confirm startup ({self._enum_name(channel.status)})"
+                    )
+            self.async_set_updated_data(data)
+        except (Exception, asyncio.CancelledError):
+            # An error on one slot must not leave a partially started group.
+            for slot in slots:
+                try:
+                    if not charger.is_connected:
+                        charger = await self._connected_charger_locked()
+                    await charger.stop_charge(slot - 1)
+                except Exception as err:
+                    _LOGGER.error(
+                        "SkyRC MC3000: could not confirm emergency stop for slot %s: %r",
+                        slot,
+                        err,
+                    )
+            if charger.is_connected:
+                try:
+                    self.async_set_updated_data(await self._read_locked(charger))
+                except Exception as err:
+                    _LOGGER.debug("SkyRC MC3000 post-command refresh failed: %r", err)
+            raise
 
     async def async_stop_slots(self, slots: list[int]) -> None:
         """Send one stop per slot; attempt the entire selection on failure."""
@@ -716,19 +811,7 @@ class SkyrcMc3000Coordinator(DataUpdateCoordinator):
         async with self.control_lock:
             if self._closed or self.pause_polling:
                 self._update_telemetry([], fresh=False)
-                if self._last_good_data is not None:
-                    return {
-                        **self._last_good_data,
-                        "connection": {
-                            "connected": False,
-                            "stale": True,
-                            "last_seen": self.last_seen,
-                            "error": "companion_app_mode"
-                            if self.pause_polling
-                            else "unloaded",
-                        },
-                    }
-                raise UpdateFailed("SkyRC MC3000 polling paused for companion app mode")
+                return self._paused_data()
             try:
                 charger = await self._connected_charger_locked()
                 data = await self._read_locked(charger)

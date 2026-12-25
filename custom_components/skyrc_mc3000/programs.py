@@ -17,6 +17,7 @@ from .const import DOMAIN
 
 from .program_validation import (
     validate_program,
+    slot_mask,
     CHEMISTRY_CODES,
     NUMBERS,
     MODES_BY_CHEMISTRY,
@@ -154,80 +155,145 @@ class ProgramLibrary:
         if profile is None:
             raise HomeAssistantError("Save and select a program first")
         program = validate_program(profile["program"])
+        confirmation = call.data.get("confirmed_chemistry")
+        start = call.data.get("start", False)
+        revision = call.data.get("revision")
+        if revision is not None and revision != self.revision:
+            raise HomeAssistantError(
+                "The program library has changed. Refresh the page"
+            )
+        if confirmation is not None and (
+            confirmation != program["battery_type"] or not call.data.get("profile_id")
+        ):
+            raise HomeAssistantError("Confirm the chemistry of the selected profile")
         if call.data.get("validate_only", False):
             return {"valid": True, "profile": profile, "slots": slots}
-        return await self.apply_program(program, slots, profile["name"], profile_id)
+        if start and not confirmation:
+            raise HomeAssistantError(
+                "Confirm the cell chemistry before applying and starting"
+            )
+        return await self.apply_program(
+            program,
+            slots,
+            profile["name"],
+            profile_id,
+            confirmed=confirmation,
+            start=start,
+            revision=revision,
+            context=getattr(call, "context", None),
+        )
 
-    async def apply_program(self, program, slots, name, profile_id=None):
+    async def _preflight(self, charger, slots, program, confirmed, start):
+        await charger.update()
+        if not charger.is_connected or not charger.state:
+            raise HomeAssistantError("No fresh connection to the charger")
+        previous = {}
+        for slot in slots:
+            state = charger.state.channels[slot - 1]
+            if state is None or int(state.status) not in (0, 4):
+                raise HomeAssistantError(
+                    f"Slot {slot}: stop the program and resolve any charger errors first"
+                )
+            self.coordinator._reported_program(state, slot)
+            expected = self.coordinator._expected_chemistry(slot)
+            if not confirmed and expected not in ("any", program["battery_type"]):
+                raise HomeAssistantError(
+                    f"Slot {slot}: the selected program does not match the expected chemistry"
+                )
+            previous[slot] = expected
+        if start:
+            self.coordinator._check_start_cells(charger.state.channels, slots, program)
+        return previous
+
+    @staticmethod
+    async def _upload(charger, slots, program):
+        # FE/0F is a display reset on some firmware. Stop separately, then
+        # wait once and send one pair of program frames for the entire mask.
+        for slot in slots:
+            await charger.stop_charge(slot - 1)
+        await asyncio.sleep(0.5)
+        await charger.write_program_multi(slot_mask(slots), to_wire(program))
+
+    async def apply_program(
+        self,
+        program,
+        slots,
+        name,
+        profile_id=None,
+        *,
+        confirmed=None,
+        start=False,
+        revision=None,
+        context=None,
+    ):
         slots = list(dict.fromkeys(slots))
         if not slots or any(type(s) is not int or s not in range(1, 5) for s in slots):
             raise HomeAssistantError("Select slots 1–4")
         program = validate_program(program)
+        if (start or confirmed is not None) and confirmed != program["battery_type"]:
+            raise HomeAssistantError("Confirm the cell chemistry before applying")
         quality = getattr(self.coordinator, "quality", None)
         reservation = (
             quality.manual_control(slots, "apply") if quality else nullcontext()
         )
-        async with reservation, self.coordinator.control_lock:
+        # A queued request must still refer to the profile the user reviewed.
+        # Hold all three locks through persistence and optional verified start.
+        async with reservation, self.coordinator.control_lock, self.lock:
+            if (revision is not None and revision != self.revision) or (
+                profile_id
+                and self.profiles.get(profile_id)
+                != {"id": profile_id, "name": name, "program": program}
+            ):
+                raise HomeAssistantError(
+                    "The program library has changed. Refresh the page"
+                )
             charger = await self.coordinator._ensure_charger()
-            await charger.update()
-            if not charger.is_connected or not charger.state:
-                raise HomeAssistantError("No fresh connection to the charger")
+            previous = await self._preflight(charger, slots, program, confirmed, start)
             for slot in slots:
-                state = charger.state.channels[slot - 1]
-                if state is None or int(state.status) not in (0, 4):
-                    raise HomeAssistantError(
-                        f"Slot {slot}: stop the program and resolve any charger errors first"
-                    )
-                self.coordinator._reported_program(state, slot)
-                expected = self.coordinator._expected_chemistry(slot)
-                if expected not in ("any", program["battery_type"]):
-                    raise HomeAssistantError(
-                        f"Slot {slot}: the selected program does not match the expected chemistry"
-                    )
-            applied = []
-            for slot in slots:
-                # Invalidate any previous receipt before a potentially partial
-                # upload. An ACK confirms transport, not settings readback.
                 self.applied.pop(slot, None)
-                self.changed()
-                await charger.stop_charge(slot - 1)
-                await asyncio.sleep(0.5)
+            self.changed()
+            try:
+                await self._upload(charger, slots, program)
+            except BleakError:
+                # A write can be retried once on a freshly verified idle group.
+                # Never repeat a start, or start on the strength of a partial ACK.
                 try:
-                    await charger.write_program(slot - 1, to_wire(program))
-                except BleakError as err:
-                    # A complete program upload is idempotent, but never retry
-                    # against an active slot or an unverified connection.
-                    try:
-                        charger = await self.coordinator._connected_charger_locked()
-                        await charger.update()
-                        state = charger.state.channels[slot - 1]
-                        if (
-                            not charger.is_connected
-                            or state is None
-                            or int(state.status) not in (0, 4)
-                        ):
-                            raise HomeAssistantError(
-                                f"Slot {slot}: the state after reconnect does not allow another upload"
-                            )
-                        self.coordinator._reported_program(state, slot)
-                        await charger.stop_charge(slot - 1)
-                        await asyncio.sleep(0.5)
-                        await charger.write_program(slot - 1, to_wire(program))
-                    except Exception as retry_error:
+                    charger = await self.coordinator._connected_charger_locked()
+                    current = await self._preflight(
+                        charger, slots, program, confirmed, start
+                    )
+                    if current != previous:
                         raise HomeAssistantError(
-                            f"Slot {slot}: program upload was not confirmed. Check Bluetooth and apply the program again"
-                        ) from retry_error
+                            "Expected chemistry changed during upload"
+                        )
+                    await self._upload(charger, slots, program)
+                except Exception as retry_error:
+                    target = ", ".join(map(str, slots))
+                    raise HomeAssistantError(
+                        f"Slot {target}: program upload was not confirmed. Check Bluetooth and apply the program again"
+                    ) from retry_error
+            if not charger.is_connected:
+                raise HomeAssistantError(
+                    "Connection lost after upload. Apply the profile again"
+                )
+            for slot in slots:
                 self.applied[slot] = (name, charger, deepcopy(program))
-                applied.append(slot)
-                self.changed()
+            self.changed()
+            if confirmed:
+                await self.coordinator._sync_confirmed_chemistry(
+                    previous, confirmed, context
+                )
             if profile_id:
-                async with self.lock:
-                    if profile_id in self.profiles:
-                        for slot in slots:
-                            self.selected[str(slot)] = profile_id
-                        await self.persist()
-        await self.coordinator.async_request_refresh()
-        return {"sent": True, "slots": applied, "started": False}
+                for slot in slots:
+                    self.selected[str(slot)] = profile_id
+                await self.persist()
+            if start:
+                await self.coordinator._start_slots_locked(
+                    slots, charger, uploaded=program
+                )
+        if not start:
+            await self.coordinator.async_request_refresh()
+        return {"sent": True, "slots": slots, "started": start}
 
 
 def profile_service_schemas():
@@ -253,6 +319,9 @@ def profile_service_schemas():
                 vol.Optional("profile_id"): identifier,
                 vol.Optional("slot"): slot,
                 vol.Optional("slots"): [slot],
+                vol.Optional("revision"): vol.All(int, vol.Range(min=0)),
+                vol.Optional("confirmed_chemistry"): vol.In(CHEMISTRY_CODES),
+                vol.Optional("start", default=False): bool,
                 vol.Optional("validate_only", default=False): bool,
             }
         ),

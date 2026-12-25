@@ -17,6 +17,7 @@
   "Storage": "Зберігання",
   "Refresh": "Оновлення",
   "Break-in": "Формування",
+  "Off": "Вимкнено",
   "Capacity limit": "Ліміт ємності",
   "mAh": "мА·год",
   "Step 100. 0 disables the limit; Break-in requires the rated capacity.": "Крок 100. 0 — без ліміту; для формування потрібна номінальна ємність.",
@@ -55,7 +56,7 @@
   "C → D → C": "З → Р → З",
   "D → C": "Р → З",
   "D → C → D": "Р → З → Р",
-  "Set slot: 1–4 or mode: editor": "Вкажіть slot: 1–4 або mode: editor",
+  "Set slot: 1–4 or mode: editor or quick": "Вкажіть slot: 1–4 або mode: editor чи quick",
   "editor_path must be a local Home Assistant path": "editor_path має бути локальним шляхом Home Assistant",
   "Ready": "Готовий",
   "Done": "Завершено",
@@ -80,7 +81,19 @@
   "Program": "Програма",
   "Slot parameters · ": "Параметри слота ",
   "Saved program": "Збережена програма",
-  "Apply to slot ": "Застосувати до слота ",
+  "All 4 slots": "Усі 4 слоти",
+  "One program for all 4 slots": "Одна програма для всіх 4 слотів",
+  "Confirm chemistry": "Підтверджую хімію",
+  "I confirm ": "Підтверджую ",
+  "slots ": "слоти ",
+  "Apply": "Застосувати",
+  "Apply and start": "Застосувати й запустити",
+  "Apply and start all 4": "Застосувати й запустити всі 4",
+  "Started slots ": "Запущено слоти ",
+  "Started slot ": "Запущено слот ",
+  "Applied to slots ": "Застосовано до слотів ",
+  "Applied to slot ": "Застосовано до слота ",
+  "All four slots must be ready.": "Для спільного запуску мають бути готові всі чотири слоти.",
   "My programs · create and edit": "Мої програми · створити й редагувати",
   "Choose a chemistry": "Оберіть хімію",
   "Slot ": "Слот ",
@@ -112,7 +125,6 @@
   "Delete": "Видалити",
   "Send to charger": "Передати у зарядку",
   "Choose slots": "Виберіть слоти",
-  "Review and apply": "Перевірити й застосувати",
   "No programs yet.": "Ще немає програм.",
   "Copy the parameters from your Android profile into this form.": "Перенесіть параметри зі свого Android-профілю у форму поруч.",
   "Edit program": "Редагування програми",
@@ -124,8 +136,6 @@
   "Create a program first": "Спочатку створіть програму",
   "Last transmitted: ": "Остання передана: ",
   "Transmitting parameters… Please wait for completion.": "Передавання параметрів… Дочекайтеся завершення.",
-  "Apply sends the parameters. Start separately using the slot button.": "Застосування передає параметри. Запуск — окремою кнопкою слота.",
-  "Transmitting parameters…": "Передавання параметрів…",
   "The program library is unavailable. Check the MC3000 integration.": "Бібліотека програм недоступна. Перевірте інтеграцію MC3000.",
   "The program library is unavailable.": "Бібліотека програм недоступна.",
   "Phone access is enabled. Disable it to send a program from HA.": "Увімкнено доступ із телефона. Вимкніть його, щоб передати програму з HA.",
@@ -154,18 +164,10 @@
   "Restart voltage: 0 or ": "Напруга повторного заряду: 0 або ",
   "Temperature protection: 20–70 °C or 0 (disabled).": "Температурний захист: 20–70 °C або 0 (вимкнено).",
   "Load the latest saved version or copy this draft before saving.": "Завантажте актуальну збережену версію або створіть копію чернетки перед збереженням.",
-  "Program saved in Home Assistant. Choose slots below to send it to the charger.": "Програму збережено у Home Assistant. Щоб передати її у зарядку, виберіть слоти нижче.",
-  "I checked the cell chemistry and parameters in the selected slots.": "Перевірив хімію акумуляторів і параметри в обраних слотах.",
+  "Program saved in Home Assistant.": "Програму збережено в Home Assistant.",
   "Go back": "Повернутися",
-  "Apply program?": "Застосувати програму?",
   "View all parameters": "Переглянути всі параметри",
-  "Parameters will be sent to the selected slots. The charger will stay stopped; start it separately.": "Параметри буде передано у вибрані слоти. Зарядка залишиться зупиненою; запуск виконується окремо.",
-  "Transmit parameters": "Передати параметри",
-  "The program changed. Close this dialog and review the current parameters.": "Програма змінилася. Закрийте вікно й перевірте актуальні параметри.",
   "slot ": "слот ",
-  "Parameters transmitted: ": "Параметри передано: ",
-  ". Use the slot button to start.": ". Для запуску скористайтеся кнопкою слота.",
-  "Could not transmit the program.": "Не вдалося передати програму.",
   "MC3000 · My programs": "MC3000 · Мої програми",
   "MC3000 program library, full editor and slot configuration": "Бібліотека програм MC3000, повний редактор і передавання параметрів у слоти"
 };
@@ -213,7 +215,13 @@
   const css = `
     :host{display:block;color:var(--primary-text-color,#e6edf3);font-family:var(--paper-font-body1_-_font-family,inherit);line-height:1.45;container:mc3000 / inline-size}
     *{box-sizing:border-box}ha-card{display:block;background:var(--ha-card-background,var(--card-background-color,#1c2531));border-radius:var(--ha-card-border-radius,16px);border:var(--ha-card-border-width,1px) solid var(--ha-card-border-color,var(--divider-color,#394554));box-shadow:var(--ha-card-box-shadow,none)}
-    .wrap{padding:20px}.compact{padding:16px}h2,h3,p{margin:0}h2{font-size:22px;font-weight:650;letter-spacing:-.02em}h3{font-size:17px;font-weight:600}.muted,.hint{color:var(--secondary-text-color,#a4b1be)}.hint{font-size:12px;line-height:1.45;display:block;margin-block-start:5px}.intro{font-size:14px;margin-block-start:5px;max-inline-size:72ch}.head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}.eyebrow{text-transform:uppercase;letter-spacing:.12em;font-size:10px;font-weight:700;color:var(--secondary-text-color,#a4b1be);margin-block-end:5px}.icon{display:inline-flex;align-items:center;justify-content:center;inline-size:38px;block-size:38px;border-radius:12px;background:var(--secondary-background-color,#263544);color:var(--primary-color,#48a9fa);flex:none}.title-row{display:flex;align-items:center;gap:10px}.title-row h3{font-size:16px}.count{font-size:12px;white-space:nowrap}.library-layout{display:grid;grid-template-columns:minmax(190px,.8fr) minmax(0,2fr);gap:24px;margin-block-start:24px}.library{min-inline-size:0}.library-label{display:flex;justify-content:space-between;gap:8px;margin-block-end:10px;font-size:12px;color:var(--secondary-text-color,#a4b1be)}.profile-list{display:grid;gap:8px;max-block-size:620px;overflow:auto;padding:2px}.profile-item{display:block;text-align:start;width:100%;border-radius:12px;padding:12px;border:1px solid var(--divider-color,#394554);background:transparent}.profile-item[aria-current=true]{border-color:var(--primary-color,#48a9fa);background:var(--secondary-background-color,#263544);box-shadow:inset 3px 0 0 var(--primary-color,#48a9fa)}.profile-item strong{display:block;font-size:14px;overflow-wrap:anywhere}.profile-item small{display:block;color:var(--secondary-text-color,#a4b1be);font-size:12px;margin-block-start:4px}.empty{padding:20px 12px;border:1px dashed var(--divider-color,#394554);border-radius:12px;font-size:13px;color:var(--secondary-text-color,#a4b1be);text-align:center}.editor{min-inline-size:0}.editor-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-block-end:16px}.badge{font-size:11px;border:1px solid var(--divider-color,#394554);border-radius:20px;padding:4px 9px;color:var(--secondary-text-color,#a4b1be)}.badge.dirty{color:var(--warning-color,#e4b95b)}fieldset{margin:0;padding:0;border:0;min-inline-size:0}legend{padding:0;font-size:13px;font-weight:650;margin-block-end:12px}.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.full{grid-column:1/-1}.field{min-inline-size:0}.field label{display:block;font-size:13px;font-weight:500;margin-block-end:6px}.unit{font-size:12px;font-weight:400;color:var(--secondary-text-color,#a4b1be)}input,select,button{font:inherit;font-size:16px;color:var(--primary-text-color,#e6edf3)}input:not([type=checkbox]),select{display:block;width:100%;min-inline-size:0;min-block-size:48px;border:1px solid var(--input-outlined-idle-border-color,var(--divider-color,#65717d));border-radius:9px;padding:10px 12px;background:var(--input-fill-color,var(--secondary-background-color,#263544));color-scheme:inherit}select{padding-inline-end:8px}input[type=checkbox]{accent-color:var(--primary-color,#48a9fa);inline-size:20px;block-size:20px;flex:none}button,a{touch-action:manipulation}button{cursor:pointer;min-block-size:44px;padding:10px 14px;border:1px solid var(--divider-color,#394554);border-radius:10px;background:transparent;font-size:13px;font-weight:600;line-height:1.35}button:hover:not(:disabled){background:var(--secondary-background-color,#263544)}button.primary{background:var(--primary-color,#48a9fa);border-color:var(--primary-color,#48a9fa);color:var(--text-primary-color,#fff)}button.primary:hover:not(:disabled){filter:brightness(1.08)}button.danger{color:var(--error-color,#ef7979)}button:disabled{opacity:.46;cursor:default}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--primary-color,#48a9fa);outline-offset:3px}input:user-invalid,input[aria-invalid=true],select[aria-invalid=true]{border-color:var(--error-color,#ef7979)}.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.save-bar{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;margin-block-start:20px;padding-block-start:18px;border-block-start:1px solid var(--divider-color,#394554)}.save-bar .hint{margin:0;max-inline-size:34ch}.section{padding-block-start:22px;margin-block-start:22px;border-block-start:1px solid var(--divider-color,#394554)}details{margin-block-start:20px;border:1px solid var(--divider-color,#394554);border-radius:12px;padding:0 14px}summary{cursor:pointer;font-size:14px;font-weight:600;padding-block:15px;min-block-size:48px}details .fields{padding-block:4px 17px}.note{font-size:12px;padding:10px 12px;background:var(--secondary-background-color,#263544);border-radius:9px;margin-block:14px;line-height:1.5}.notice{padding:11px 13px;border-inline-start:3px solid var(--primary-color,#48a9fa);background:var(--secondary-background-color,#263544);border-radius:8px;font-size:13px;margin-block-start:14px;overflow-wrap:anywhere}.notice.error{border-color:var(--error-color,#ef7979)}.notice.warning{border-color:var(--warning-color,#e4b95b)}.notice[hidden],[hidden]{display:none!important}.notice button{margin-block-start:8px}.apply-panel{padding:16px;border-radius:12px;background:var(--secondary-background-color,#263544);margin-block-start:22px}.apply-panel p{font-size:12px;margin-block-start:5px}.slot-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-block:14px}.slot-choice{display:flex;gap:5px;align-items:center;min-block-size:54px;padding:6px;border:1px solid var(--divider-color,#394554);border-radius:9px;font-size:12px}.slot-choice label{cursor:pointer;min-inline-size:0}.slot-choice span{display:block;font-size:10px;color:var(--secondary-text-color,#a4b1be);overflow-wrap:anywhere}.slot-choice:has(input:checked){border-color:var(--primary-color,#48a9fa)}.slot-choice:has(input:disabled){opacity:.5}.apply-panel>.primary,.compact>.primary{width:100%}.profile-summary{display:grid;grid-template-columns:1fr 1fr;gap:12px 8px;margin-block:16px}.metric{min-inline-size:0}.metric small{display:block;font-size:10px;color:var(--secondary-text-color,#a4b1be);text-transform:uppercase;letter-spacing:.05em}.metric strong{font-weight:600;font-size:14px;overflow-wrap:anywhere}.compact .field{margin-block-start:16px}.compact .apply-hint{margin-block:10px;font-size:12px}.manage{display:flex;justify-content:space-between;gap:10px;align-items:center;min-block-size:44px;font-size:12px;text-decoration:none;color:var(--primary-color,#48a9fa);margin-block-start:8px}.manage span:last-child{font-size:20px}.applied{font-size:11px;color:var(--secondary-text-color,#a4b1be);margin-block-start:8px;overflow-wrap:anywhere}dialog{color:var(--primary-text-color,#e6edf3);background:var(--card-background-color,#1c2531);border:1px solid var(--divider-color,#394554);border-radius:18px;inline-size:min(520px,calc(100vw - 28px));max-block-size:calc(100dvh - 40px);padding:24px;overflow:auto;box-shadow:0 20px 80px #0006}dialog::backdrop{background:#0008}dialog h3{font-size:20px;margin-block-end:10px}dialog p{font-size:14px;overflow-wrap:anywhere}dialog .toolbar{justify-content:flex-end;margin-block-start:20px}dialog .review-slots{display:flex;gap:8px;flex-wrap:wrap;margin-block:16px}dialog .review-slots span{padding:6px 12px;border-radius:8px;background:var(--secondary-background-color,#263544);font-size:13px}dialog .review-name{font-size:16px;font-weight:600}.review-table{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 18px;font-size:12px;margin-block:16px}.review-table dt{color:var(--secondary-text-color,#a4b1be)}.review-table dd{margin:0;text-align:end;overflow-wrap:anywhere}.review-more{font-size:12px}.review-more .review-table{padding-block-end:12px}.review-more summary{font-size:12px}.confirm-cell{display:flex;gap:10px;align-items:flex-start;font-size:13px;margin-block-start:18px}.confirm-cell label{padding-block-start:3px}.busy-label{font-size:12px;color:var(--secondary-text-color,#a4b1be)}
+    .wrap{padding:20px}.compact{padding:16px}h2,h3,p{margin:0}h2{font-size:22px;font-weight:650;letter-spacing:-.02em}h3{font-size:17px;font-weight:600}.muted,.hint{color:var(--secondary-text-color,#a4b1be)}.hint{font-size:12px;line-height:1.45;display:block;margin-block-start:5px}.intro{font-size:14px;margin-block-start:5px;max-inline-size:72ch}.head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}.eyebrow{text-transform:uppercase;letter-spacing:.12em;font-size:10px;font-weight:700;color:var(--secondary-text-color,#a4b1be);margin-block-end:5px}.icon{display:inline-flex;align-items:center;justify-content:center;inline-size:38px;block-size:38px;border-radius:12px;background:var(--secondary-background-color,#263544);color:var(--primary-color,#48a9fa);flex:none}.title-row{display:flex;align-items:center;gap:10px}.title-row h3{font-size:16px}.count{font-size:12px;white-space:nowrap}.library-layout{display:grid;grid-template-columns:minmax(190px,.8fr) minmax(0,2fr);gap:24px;margin-block-start:24px}.library{min-inline-size:0}.library-label{display:flex;justify-content:space-between;gap:8px;margin-block-end:10px;font-size:12px;color:var(--secondary-text-color,#a4b1be)}.profile-list{display:grid;gap:8px;max-block-size:620px;overflow:auto;padding:2px}.profile-item{display:block;text-align:start;width:100%;border-radius:12px;padding:12px;border:1px solid var(--divider-color,#394554);background:transparent}.profile-item[aria-current=true]{border-color:var(--primary-color,#48a9fa);background:var(--secondary-background-color,#263544);box-shadow:inset 3px 0 0 var(--primary-color,#48a9fa)}.profile-item strong{display:block;font-size:14px;overflow-wrap:anywhere}.profile-item small{display:block;color:var(--secondary-text-color,#a4b1be);font-size:12px;margin-block-start:4px}.empty{padding:20px 12px;border:1px dashed var(--divider-color,#394554);border-radius:12px;font-size:13px;color:var(--secondary-text-color,#a4b1be);text-align:center}.editor{min-inline-size:0}.editor-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-block-end:16px}.badge{font-size:11px;border:1px solid var(--divider-color,#394554);border-radius:20px;padding:4px 9px;color:var(--secondary-text-color,#a4b1be)}.badge.dirty{color:var(--warning-color,#e4b95b)}fieldset{margin:0;padding:0;border:0;min-inline-size:0}legend{padding:0;font-size:13px;font-weight:650;margin-block-end:12px}.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.full{grid-column:1/-1}.field{min-inline-size:0}.field label{display:block;font-size:13px;font-weight:500;margin-block-end:6px}.unit{font-size:12px;font-weight:400;color:var(--secondary-text-color,#a4b1be)}input,select,button{font:inherit;font-size:16px;color:var(--primary-text-color,#e6edf3)}input:not([type=checkbox]),select{display:block;width:100%;min-inline-size:0;min-block-size:48px;border:1px solid var(--input-outlined-idle-border-color,var(--divider-color,#65717d));border-radius:9px;padding:10px 12px;background:var(--input-fill-color,var(--secondary-background-color,#263544));color-scheme:inherit}select{padding-inline-end:8px}input[type=checkbox]{accent-color:var(--primary-color,#48a9fa);inline-size:20px;block-size:20px;flex:none}button,a{touch-action:manipulation}button{cursor:pointer;min-block-size:44px;padding:10px 14px;border:1px solid var(--divider-color,#394554);border-radius:10px;background:transparent;font-size:13px;font-weight:600;line-height:1.35}button:hover:not(:disabled){background:var(--secondary-background-color,#263544)}button.primary{background:var(--primary-color,#48a9fa);border-color:var(--primary-color,#48a9fa);color:var(--text-primary-color,#fff)}button.primary:hover:not(:disabled){filter:brightness(1.08)}button.danger{color:var(--error-color,#ef7979)}button:disabled{opacity:.46;cursor:default}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--primary-color,#48a9fa);outline-offset:3px}input:user-invalid,input[aria-invalid=true],select[aria-invalid=true]{border-color:var(--error-color,#ef7979)}.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.save-bar{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;margin-block-start:20px;padding-block-start:18px;border-block-start:1px solid var(--divider-color,#394554)}.save-bar .hint{margin:0;max-inline-size:34ch}.section{padding-block-start:22px;margin-block-start:22px;border-block-start:1px solid var(--divider-color,#394554)}details{margin-block-start:20px;border:1px solid var(--divider-color,#394554);border-radius:12px;padding:0 14px}summary{cursor:pointer;font-size:14px;font-weight:600;padding-block:15px;min-block-size:48px}details .fields{padding-block:4px 17px}.note{font-size:12px;padding:10px 12px;background:var(--secondary-background-color,#263544);border-radius:9px;margin-block:14px;line-height:1.5}.notice{padding:11px 13px;border-inline-start:3px solid var(--primary-color,#48a9fa);background:var(--secondary-background-color,#263544);border-radius:8px;font-size:13px;margin-block-start:14px;overflow-wrap:anywhere}.notice.error{border-color:var(--error-color,#ef7979)}.notice.warning{border-color:var(--warning-color,#e4b95b)}.notice[hidden],[hidden]{display:none!important}.notice button{margin-block-start:8px}.apply-panel{padding:16px;border-radius:12px;background:var(--secondary-background-color,#263544);margin-block-start:22px}.apply-panel p{font-size:12px;margin-block-start:5px}.slot-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-block:14px}.slot-choice{display:flex;gap:5px;align-items:center;min-block-size:54px;padding:6px;border:1px solid var(--divider-color,#394554);border-radius:9px;font-size:12px}.slot-choice label{cursor:pointer;min-inline-size:0}.slot-choice span{display:block;font-size:10px;color:var(--secondary-text-color,#a4b1be);overflow-wrap:anywhere}.slot-choice:has(input:checked){border-color:var(--primary-color,#48a9fa)}.slot-choice:has(input:disabled){opacity:.5}.profile-summary{display:grid;grid-template-columns:1fr 1fr;gap:12px 8px;margin-block:16px}.metric{min-inline-size:0}.metric small{display:block;font-size:10px;color:var(--secondary-text-color,#a4b1be);text-transform:uppercase;letter-spacing:.05em}.metric strong{font-weight:600;font-size:14px;overflow-wrap:anywhere}.compact .field{margin-block-start:16px}.compact .apply-hint{margin-block:10px;font-size:12px}.manage{display:flex;justify-content:space-between;gap:10px;align-items:center;min-block-size:44px;font-size:12px;text-decoration:none;color:var(--primary-color,#48a9fa);margin-block-start:8px}.manage span:last-child{font-size:20px}.applied{font-size:11px;color:var(--secondary-text-color,#a4b1be);margin-block-start:8px;overflow-wrap:anywhere}dialog{color:var(--primary-text-color,#e6edf3);background:var(--card-background-color,#1c2531);border:1px solid var(--divider-color,#394554);border-radius:18px;inline-size:min(520px,calc(100vw - 28px));max-block-size:calc(100dvh - 40px);padding:24px;overflow:auto;box-shadow:0 20px 80px #0006}dialog::backdrop{background:#0008}dialog h3{font-size:20px;margin-block-end:10px}dialog p{font-size:14px;overflow-wrap:anywhere}dialog .toolbar{justify-content:flex-end;margin-block-start:20px}.confirm-cell{display:flex;gap:10px;align-items:flex-start;font-size:13px;margin-block-start:18px}.confirm-cell label{padding-block-start:3px}.busy-label{font-size:12px;color:var(--secondary-text-color,#a4b1be)}
+    .compact .field{margin-block-start:0}.apply-panel{margin-block:14px 22px}.apply-panel[hidden],.apply-hint[hidden]{display:none}
+    .confirm-cell{align-items:center;margin-block:4px 8px;min-height:44px;cursor:pointer}.confirm-cell:has(:disabled){opacity:.65;cursor:default}
+    .apply-actions{display:flex;flex-wrap:wrap;gap:8px}.apply-actions button{flex:1 0 auto;max-inline-size:100%}.apply-actions button.primary{flex-grow:2}
+    .quick .profile-summary,.apply-panel .profile-summary{margin-block:10px 0}.apply-panel fieldset{margin-block-start:14px}.quick .apply-controls,.quick .program-picker{min-inline-size:0}
+    @container mc3000 (min-width:540px){.quick .program-picker{display:grid;grid-template-columns:minmax(170px,1fr) 2fr;gap:20px;align-items:center}.quick .profile-summary{margin:0}.quick .apply-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:8px}.quick .apply-actions{flex:1 1 auto}.quick .apply-hint{flex:1 0 100%;margin-bottom:0}.quick .confirm-cell{margin:0}.apply-panel .profile-summary{grid-template-columns:repeat(4,minmax(0,1fr))}}
+    @container mc3000 (min-width:790px){.quick .profile-summary{grid-template-columns:repeat(4,minmax(0,1fr))}.quick .apply-actions{flex:0 1 auto;margin-inline-start:auto}}
     @container mc3000 (max-width:650px){.library-layout{grid-template-columns:minmax(0,1fr);gap:22px}.profile-list{display:flex;max-block-size:180px;overflow:auto}.profile-item{min-inline-size:160px;max-inline-size:230px;flex:1 0 160px}.wrap{padding:16px}.editor-heading{margin-block-end:14px}.head h2{font-size:20px}}
     @container mc3000 (max-width:390px){.fields{grid-template-columns:minmax(0,1fr)}.slot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.save-bar .primary{width:100%}.save-bar .hint{max-inline-size:none}.head{gap:12px}.head>.primary{width:100%}}
     @media (prefers-reduced-motion:no-preference){button{transition:background .15s ease,border-color .15s ease}}@media (forced-colors:active){.profile-item[aria-current=true]{border:3px solid Highlight}.badge{border-color:CanvasText}}
@@ -238,7 +246,9 @@
     }
     setConfig(config) {
       if (config.language !== undefined && !["en","uk"].includes(config.language)) throw new Error(this._t("language must be en or uk"));
-      if (config.mode !== "editor" && ![1,2,3,4].includes(Number(config.slot))) throw new Error(this._t("Set slot: 1–4 or mode: editor"));
+      if (!["editor","quick"].includes(config.mode) && ![1,2,3,4].includes(Number(config.slot))) throw new Error(this._t("Set slot: 1–4 or mode: editor or quick"));
+      this._slotSelection = undefined;
+      this._slots.clear();
       this._config = {entity:"sensor.skyrc_mc3000_programs", editor_path:"/dashboard-mc3000/programs", companion_entity:"switch.skyrc_mc3000_companion_app_mode", status_entities:[1,2,3,4].map(slot=>`sensor.skyrc_mc3000_slot_${slot}_status`), ...config};
       if (typeof this._config.companion_entity !== "string" || !/^switch\.[a-z0-9_]+$/.test(this._config.companion_entity)) throw new Error(this._t("companion_entity must be a switch entity ID"));
       if (!Array.isArray(this._config.status_entities) || this._config.status_entities.length !== 4 || this._config.status_entities.some(entity=>typeof entity !== "string" || !/^sensor\.[a-z0-9_]+$/.test(entity))) throw new Error(this._t("status_entities must contain four sensor entity IDs"));
@@ -258,7 +268,7 @@
       if (changed && this._dirty && !this._pendingSave) this._conflict = true;
       if (!this._dirty || !changed && !this._conflict) this._revision = this._attrs.revision || 0;
       this._lastProfiles = profiles;
-      if (!this._editor && this._slotSelection && this._attrs.selected?.[String(this._config.slot)] === this._slotSelection) this._slotSelection = undefined;
+      if (!this._editor && !this._quick && this._slotSelection && this._attrs.selected?.[String(this._config.slot)] === this._slotSelection) this._slotSelection = undefined;
       if (this._pendingSave) {
         const p = this._profiles.find((p) => p.name === this._pendingSave.name && JSON.stringify(p.program) === JSON.stringify(this._pendingSave.program));
         // Backends may serialize keys in a different order.
@@ -279,7 +289,16 @@
     get _profiles() { return Array.isArray(this._attrs.profiles) ? this._attrs.profiles : []; }
     get _online() { const s = this._hass?.states?.[this._config?.entity]?.state; return s !== undefined && !["unknown","unavailable"].includes(s); }
     get _phone() { return this._hass?.states?.[this._config?.companion_entity]?.state === "on"; }
-    get _profile() { const id = this._editor ? this._editingId : this._slotSelection ?? this._attrs.selected?.[String(this._config.slot)]; return this._profiles.find((p) => p.id === id); }
+    get _quick() { return this._config?.mode === "quick"; }
+    get _targets() { return this._quick ? [1,2,3,4] : this._editor ? [...this._slots].sort() : [Number(this._config.slot)]; }
+    get _profile() {
+      const selected = this._attrs.selected || {};
+      const current = this._quick
+        ? ([2,3,4].every(n=>selected[n] === selected[1]) ? selected[1] : undefined)
+        : selected[this._config.slot];
+      const id = this._editor ? this._editingId : this._slotSelection ?? current;
+      return this._profiles.find(p=>p.id === id);
+    }
     getCardSize() { return this._editor ? 14 : 5; }
     getGridOptions() { return {columns:12, rows:"auto", min_columns:this._editor ? 6 : 3}; }
     static getStubConfig() { return {mode:"editor"}; }
@@ -301,7 +320,17 @@
     _summary(profile) {
       if (!profile) return `<p class="muted apply-hint">${this._t("Choose a saved program.")}</p>`;
       const p = profile.program;
-      return `<div class="profile-summary"><div class="metric"><small>${this._t("Chemistry")}</small><strong>${esc(this._t(CHEM[p.battery_type]?.name || p.battery_type))}</strong></div><div class="metric"><small>${this._t("Mode")}</small><strong>${esc(this._t(MODES[p.operation] || p.operation))}</strong></div><div class="metric"><small>${this._t("Charge")}</small><strong>${this._fmt(p.charge_current)}${this._t(" A · ")}${this._fmt(p.charge_voltage/1000,3)}${this._t(" V")}</strong></div><div class="metric"><small>${this._t("Discharge")}</small><strong>${this._fmt(p.discharge_current)}${this._t(" A · ")}${this._fmt(p.discharge_voltage/1000,3)}${this._t(" V")}</strong></div></div>`;
+      const metric = (label,value)=>`<div class="metric"><small>${this._t(label)}</small><strong>${esc(value)}</strong></div>`;
+      const limits = kind=>this._fmt(p[kind+"_current"]) + this._t(" A · ") + this._fmt(p[kind+"_voltage"]/1000,3) + this._t(" V");
+      const capacity = p.capacity ? this._fmt(p.capacity) + " " + this._t("mAh") : this._t("Off");
+      const values = [
+        metric("Chemistry",this._t(CHEM[p.battery_type]?.name || p.battery_type)),
+        metric("Mode",this._t(MODES[p.operation] || p.operation)),
+      ];
+      if (p.operation !== "discharge") values.push(metric("Charge",limits("charge")));
+      if (p.operation !== "charge") values.push(metric("Discharge",limits("discharge")));
+      if (values.length === 3) values.push(metric("Capacity limit",capacity));
+      return `<div class="profile-summary">${values.join("")}</div>`;
     }
     _renderLanguage() {
       // Keep the draft and selection when HA changes language. An unsubmitted
@@ -320,15 +349,31 @@
     _render() {
       if (!this._config) return;
       const editor = this._editor;
-      this.shadowRoot.innerHTML = `<style>${css}</style><ha-card lang="${this._language}"><div class="${editor ? "wrap" : "compact"}">${editor ? this._editorHTML() : this._slotHTML()}<div id="notice" class="notice" role="status" aria-live="polite" hidden></div></div></ha-card><dialog id="dialog" aria-labelledby="dialog-title"></dialog>`;
+      this._confirmed = null;
+      this.shadowRoot.innerHTML = `<style>${css}</style><ha-card lang="${this._language}"><div class="${editor ? "wrap" : this._quick ? "compact quick" : "compact"}">${editor ? this._editorHTML() : this._slotHTML()}<div id="notice" class="notice" role="status" aria-live="polite" hidden></div></div></ha-card><dialog id="dialog" aria-labelledby="dialog-title"></dialog>`;
+      if (editor) this.shadowRoot.querySelector(".apply-panel").after(this.shadowRoot.getElementById("notice"));
       this._refresh();
     }
+    _controlsHTML() {
+      return `<p class="muted apply-hint" id="apply-hint" role="status" hidden></p>
+        <label class="confirm-cell" for="confirm-cells"><input id="confirm-cells" type="checkbox" aria-describedby="apply-hint"><span id="confirm-label"></span></label>
+        <div class="apply-actions">
+          <button type="button" data-action="apply">${this._t("Apply")}</button>
+          <button type="button" class="primary" data-action="apply-start"></button>
+        </div>`;
+    }
     _slotHTML() {
-      return `<div class="title-row"><span class="icon"><ha-icon icon="mdi:playlist-edit"></ha-icon></span><div><div class="eyebrow">${this._t("Program")}</div><h3>${this._t("Slot parameters · ")}${Number(this._config.slot)}</h3></div></div><div class="field"><label for="slot-profile">${this._t("Saved program")}</label><select id="slot-profile" name="slot-profile"></select></div><div id="slot-summary"></div><button type="button" class="primary" data-action="apply">${this._t("Apply to slot ")}${Number(this._config.slot)}</button><p class="muted apply-hint" id="apply-hint"></p><p class="applied" id="applied"></p><a class="manage" href="${esc(this._config.editor_path)}"><span>${this._t("My programs · create and edit")}</span><span aria-hidden="true">↗</span></a>`;
+      const title = this._quick ? this._t("One program for all 4 slots") : this._t("Slot ") + Number(this._config.slot) + " · " + this._t("Saved program");
+      return `<div class="program-picker">
+        <div class="field"><label for="slot-profile">${title}</label><select id="slot-profile" name="slot-profile"></select></div>
+        <div id="slot-summary"></div>
+      </div>
+      <div class="apply-controls">${this._controlsHTML()}</div>
+      ${this._quick ? "" : `<p class="applied" id="applied"></p><a class="manage" href="${esc(this._config.editor_path)}"><span>${this._t("My programs · create and edit")}</span><span aria-hidden="true">↗</span></a>`}`;
     }
     _editorHTML() {
       const d = this._draft;
-      return `<header class="head"><div><div class="eyebrow">${this._t("MC3000 · library")}</div><h2>${this._t("My programs")}</h2><p class="intro muted">${this._t("Keep all cell parameters in one profile. Save your settings and send them to the slots you choose.")}</p></div><button type="button" class="primary" data-action="new">${this._t("＋ New program")}</button></header><div class="library-layout"><aside class="library" aria-label="${this._t("Saved programs")}"><div class="library-label"><span>${this._t("SAVED")}</span><span id="profile-count"></span></div><div class="profile-list" id="profile-list"></div></aside><section class="editor"><div class="editor-heading"><h3 id="editor-title">${this._t("New program")}</h3><span class="badge" id="dirty-badge">${this._t("Draft")}</span></div><div id="conflict" class="notice warning" hidden><p>${this._t("The library changed in another window. Your draft is still in the form.")}</p><button type="button" data-action="reload">${this._t("Load saved version")}</button><button type="button" data-action="copy">${this._t("Save as new")}</button></div><form id="profile-form" aria-labelledby="editor-title" novalidate><fieldset><legend>${this._t("Basic parameters ")}<span class="unit">${this._t("· all fields are required")}</span></legend><div class="fields"><div class="field full"><label for="f-name">${this._t("Program name")}</label><input id="f-name" name="name" type="text" maxlength="60" required value="${esc(d.name)}" placeholder="${this._t("For example, cell model and operating mode")}" autocomplete="off" aria-describedby="name-help"><span class="hint" id="name-help">${this._t("Up to 60 characters. Program names must be unique.")}</span></div><div class="field"><label for="f-battery_type">${this._t("Cell chemistry")}</label><select id="f-battery_type" name="battery_type" required>${this._options(Object.entries(CHEM).map(([k,v])=>[k,this._t(v.name)]),d.program.battery_type,this._t("Choose a chemistry"))}</select></div><div class="field"><label for="f-operation">${this._t("Operating mode")}</label><select id="f-operation" name="operation" required></select></div>${["capacity","charge_current","discharge_current","charge_voltage","discharge_voltage"].map(k=>this._field(k)).join("")}</div></fieldset><p class="note">${this._t("The initial current is 0.5 A. Voltages are filled in after selecting a chemistry. Set the parameters for your specific cell before saving.")}</p><details id="advanced"><summary>${this._t("Advanced parameters and protection")}</summary><div class="fields">${["charge_end_current","discharge_end_current","cycle_count"].map(k=>this._field(k)).join("")}<div class="field"><label for="f-cycle_type">${this._t("Cycle sequence")}</label><select id="f-cycle_type" name="cycle_type" required></select><span class="hint">${this._t("C — charge, D — discharge.")}</span></div>${["cycle_time","discharge_time","delta_v","trickle_current","maintenance_voltage","protection_temperature","protection_time"].map(k=>this._field(k)).join("")}</div></details><div class="save-bar"><span class="hint">${this._t("Saving updates only the program library in Home Assistant.")}</span><button type="submit" class="primary" id="save">${this._t("Save program")}</button></div></form><div class="toolbar" style="margin-block-start:12px"><button type="button" data-action="copy" id="copy">${this._t("Create copy")}</button><button type="button" data-action="delete" id="delete" class="danger">${this._t("Delete")}</button></div><section class="apply-panel" aria-labelledby="apply-title"><h3 id="apply-title">${this._t("Send to charger")}</h3><p class="muted" id="apply-hint"></p><fieldset><legend style="margin-block-start:14px;margin-block-end:0">${this._t("Choose slots")}</legend><div class="slot-grid" id="slot-grid">${[1,2,3,4].map(n=>`<div class="slot-choice"><input id="target-${n}" name="target-${n}" type="checkbox" data-slot="${n}"><label for="target-${n}">${this._t("Slot ")}${n}<span id="status-${n}"></span></label></div>`).join("")}</div></fieldset><button type="button" class="primary" data-action="apply">${this._t("Review and apply")}</button></section></section></div>`;
+      return `<header class="head"><div><div class="eyebrow">${this._t("MC3000 · library")}</div><h2>${this._t("My programs")}</h2><p class="intro muted">${this._t("Keep all cell parameters in one profile. Save your settings and send them to the slots you choose.")}</p></div><button type="button" class="primary" data-action="new">${this._t("＋ New program")}</button></header><div class="library-layout"><aside class="library" aria-label="${this._t("Saved programs")}"><div class="library-label"><span>${this._t("SAVED")}</span><span id="profile-count"></span></div><div class="profile-list" id="profile-list"></div></aside><section class="editor"><div class="editor-heading"><h3 id="editor-title">${this._t("New program")}</h3><span class="badge" id="dirty-badge">${this._t("Draft")}</span></div><div id="conflict" class="notice warning" hidden><p>${this._t("The library changed in another window. Your draft is still in the form.")}</p><button type="button" data-action="reload">${this._t("Load saved version")}</button><button type="button" data-action="copy">${this._t("Save as new")}</button></div><section class="apply-panel" aria-labelledby="apply-title"><div class="editor-heading"><h3 id="apply-title">${this._t("Send to charger")}</h3><button type="button" data-action="all">${this._t("All 4 slots")}</button></div><div id="slot-summary"></div><fieldset><legend style="margin-block-start:14px;margin-block-end:0">${this._t("Choose slots")}</legend><div class="slot-grid" id="slot-grid">${[1,2,3,4].map(n=>`<div class="slot-choice"><input id="target-${n}" name="target-${n}" type="checkbox" data-slot="${n}"><label for="target-${n}">${this._t("Slot ")}${n}<span id="status-${n}"></span></label></div>`).join("")}</div></fieldset>${this._controlsHTML()}</section><form id="profile-form" aria-labelledby="editor-title" novalidate><fieldset><legend>${this._t("Basic parameters ")}<span class="unit">${this._t("· all fields are required")}</span></legend><div class="fields"><div class="field full"><label for="f-name">${this._t("Program name")}</label><input id="f-name" name="name" type="text" maxlength="60" required value="${esc(d.name)}" placeholder="${this._t("For example, cell model and operating mode")}" autocomplete="off" aria-describedby="name-help"><span class="hint" id="name-help">${this._t("Up to 60 characters. Program names must be unique.")}</span></div><div class="field"><label for="f-battery_type">${this._t("Cell chemistry")}</label><select id="f-battery_type" name="battery_type" required>${this._options(Object.entries(CHEM).map(([k,v])=>[k,this._t(v.name)]),d.program.battery_type,this._t("Choose a chemistry"))}</select></div><div class="field"><label for="f-operation">${this._t("Operating mode")}</label><select id="f-operation" name="operation" required></select></div>${["capacity","charge_current","discharge_current","charge_voltage","discharge_voltage"].map(k=>this._field(k)).join("")}</div></fieldset><p class="note">${this._t("The initial current is 0.5 A. Voltages are filled in after selecting a chemistry. Set the parameters for your specific cell before saving.")}</p><details id="advanced"><summary>${this._t("Advanced parameters and protection")}</summary><div class="fields">${["charge_end_current","discharge_end_current","cycle_count"].map(k=>this._field(k)).join("")}<div class="field"><label for="f-cycle_type">${this._t("Cycle sequence")}</label><select id="f-cycle_type" name="cycle_type" required></select><span class="hint">${this._t("C — charge, D — discharge.")}</span></div>${["cycle_time","discharge_time","delta_v","trickle_current","maintenance_voltage","protection_temperature","protection_time"].map(k=>this._field(k)).join("")}</div></details><div class="save-bar"><span class="hint">${this._t("Saving updates only the program library in Home Assistant.")}</span><button type="submit" class="primary" id="save">${this._t("Save program")}</button></div></form><div class="toolbar" style="margin-block-start:12px"><button type="button" data-action="copy" id="copy">${this._t("Create copy")}</button><button type="button" data-action="delete" id="delete" class="danger">${this._t("Delete")}</button></div></section></div>`;
     }
     _refresh() {
       if (!this.shadowRoot.querySelector("ha-card")) return;
@@ -362,22 +407,35 @@
         const selected = this._profile?.id || "";
         this._setOptions(select,this._profiles.map(p=>[p.id,p.name]),selected,this._profiles.length ? this._t("Choose a program") : this._t("Create a program first"));
         select.disabled = this._busy || !this._online;
-        root.getElementById("slot-summary").innerHTML = this._summary(this._profile);
-        const applied = this._attrs.applied?.[String(this._config.slot)];
-        root.getElementById("applied").textContent = applied ? `${this._t("Last transmitted: ")}${applied}` : "";
+        if (!this._quick) {
+          const applied = this._attrs.applied?.[String(this._config.slot)];
+          root.getElementById("applied").textContent = applied ? this._t("Last transmitted: ") + applied : "";
+        }
       }
-      const targets = this._editor ? [...this._slots] : [Number(this._config.slot)];
+      const targets = this._targets;
+      const profile = this._profile;
+      if (this._editor) {
+        root.querySelector(".apply-panel").hidden = !profile;
+        root.querySelector('[data-action="all"]').disabled = this._busy || this._phone || !this._online || ![1,2,3,4].every(n=>this._ready(n));
+      }
+      root.getElementById("slot-summary").innerHTML = profile ? this._summary(profile) : "";
       const blocked = this._blockReason(targets);
       const applying = this._busyService === "apply_profile";
-      root.getElementById("apply-hint").textContent = applying ? this._t("Transmitting parameters… Please wait for completion.") : blocked || this._t("Apply sends the parameters. Start separately using the slot button.");
-      const applyButton = root.querySelector('[data-action="apply"]');
-      applyButton.disabled = !!blocked || this._busy;
-      applyButton.textContent = applying ? this._t("Transmitting parameters…") : this._editor ? this._t("Review and apply") : `${this._t("Apply to slot ")}${Number(this._config.slot)}`;
-      const dialogConfirm = root.getElementById("dialog-confirm");
-      if (dialogConfirm) {
-        dialogConfirm.textContent = applying ? this._t("Transmitting parameters…") : dialogConfirm.dataset.label;
-        dialogConfirm.setAttribute("aria-busy",String(applying));
-      }
+      const hint = root.getElementById("apply-hint");
+      hint.textContent = applying ? this._t("Transmitting parameters… Please wait for completion.") : blocked;
+      hint.hidden = !hint.textContent;
+      const checkbox = root.getElementById("confirm-cells");
+      if (blocked || this._confirmed !== this._intent()) this._confirmed = null;
+      checkbox.checked = !!this._confirmed;
+      checkbox.disabled = !!blocked || this._busy;
+      const chemistry = profile?.program.battery_type;
+      const where = targets.length === 4 ? this._t("All 4 slots") : (targets.length === 1 ? this._t("Slot ") : this._t("slots ")) + targets.join(", ");
+      root.getElementById("confirm-label").textContent = chemistry && targets.length
+        ? this._t("I confirm ") + this._t(CHEM[chemistry]?.name || chemistry) + " · " + where
+        : this._t("Confirm chemistry");
+      const start = root.querySelector('[data-action="apply-start"]');
+      start.textContent = this._t(targets.length === 4 ? "Apply and start all 4" : "Apply and start");
+      start.disabled = root.querySelector('[data-action="apply"]').disabled = !checkbox.checked || checkbox.disabled;
       for (const b of root.querySelectorAll('[data-action="new"],.profile-item')) b.disabled = this._busy;
       const notice = root.getElementById("notice");
       const msg = !this._online ? {text:this._t("The program library is unavailable. Check the MC3000 integration."),error:true} : this._message;
@@ -391,7 +449,7 @@
       if (!this._profile) return this._t("Save and select a program first.");
       if (this._editor && (this._dirty || this._pendingSave)) return this._t("Save the program changes first.");
       if (!targets.length) return this._t("Choose ready slots for this program.");
-      if (targets.some(n=>!this._ready(n))) return this._t("Stop the slot first and wait until it is ready.");
+      if (targets.some(n=>!this._ready(n))) return this._t(this._quick ? "All four slots must be ready." : "Stop the slot first and wait until it is ready.");
       return "";
     }
     _updateConstraints() {
@@ -439,7 +497,13 @@
     }
     async _change(e) {
       const el = e.target;
-      if (el.id === "slot-profile") {
+      if (el.id === "confirm-cells") {
+        this._confirmed = el.checked && !this._busy && !this._blockReason(this._targets) ? this._intent() : null;
+        this._refresh();
+      } else if (el.id === "slot-profile") {
+        this._message = null;
+        this._confirmed = null;
+        if (this._quick) { this._slotSelection = el.value; this._refresh(); return; }
         if (!el.value) { this._slotSelection = ""; this._refresh(); return; }
         const before = this._slotSelection;
         this._slotSelection = el.value;
@@ -498,7 +562,9 @@
         this._dialog(this._t("Delete program?"), `<p>${this._t("“")}${esc(p.name)}${this._t("” will be deleted from the Home Assistant library.")}</p>`, this._t("Delete"), async()=>{
           if (await this._service("delete_profile", {profile_id:p.id}, this._t("Program deleted from the library."))) this._load(null, true);
         }, true);
-      } else if (action === "apply") this._review();
+      } else if (action === "all") {
+        this._slots = new Set([1,2,3,4]); this._refresh();
+      } else if (action === "apply" || action === "apply-start") await this._apply(action === "apply-start");
     }
     _load(id, keepMessage=false) {
       const p = this._profiles.find(p=>p.id === id);
@@ -542,7 +608,7 @@
       const payload = {name,program,revision:this._revision};
       if (this._editingId) payload.profile_id = this._editingId;
       this._pendingSave = {name,program};
-      const ok = await this._service("save_profile", payload, this._t("Program saved in Home Assistant. Choose slots below to send it to the charger."), ()=>{this._pendingSave=null;});
+      const ok = await this._service("save_profile", payload, this._t("Program saved in Home Assistant."), ()=>{this._pendingSave=null;});
       if (ok) { this.hass = this._hass; this._refresh(); }
     }
     async _service(service, data, success, rollback) {
@@ -552,15 +618,13 @@
       catch (err) { rollback?.(); this._message = {text:err?.message || String(err),error:true}; return false; }
       finally { this._busy = false; this._busyService = null; this._refresh(); }
     }
-    _dialog(title, body, confirmLabel, action, danger=false, requireCheck=false) {
+    _dialog(title, body, confirmLabel, action, danger=false) {
       const dialog = this.shadowRoot.getElementById("dialog");
       if (dialog.open) dialog.close();
       dialog.onclose = ()=>{ if (this._reloadOnClose) { this._reloadOnClose=false; if (!this._dirty) this._load(this._editingId,true); } };
-      dialog.innerHTML = `<h3 id="dialog-title">${esc(title)}</h3>${body}${requireCheck ? `<div class="confirm-cell"><input type="checkbox" id="confirm-cells"><label for="confirm-cells">${this._t("I checked the cell chemistry and parameters in the selected slots.")}</label></div>` : ""}<div id="dialog-error" class="notice error" role="alert" hidden></div><div class="toolbar"><button type="button" id="dialog-cancel">${this._t("Go back")}</button><button type="button" id="dialog-confirm" class="${danger ? "danger" : "primary"}"${requireCheck ? " disabled" : ""}>${esc(confirmLabel)}</button></div>`;
+      dialog.innerHTML = `<h3 id="dialog-title">${esc(title)}</h3>${body}<div id="dialog-error" class="notice error" role="alert" hidden></div><div class="toolbar"><button type="button" id="dialog-cancel">${this._t("Go back")}</button><button type="button" id="dialog-confirm" class="${danger ? "danger" : "primary"}">${esc(confirmLabel)}</button></div>`;
       const confirm = dialog.querySelector("#dialog-confirm");
-      confirm.dataset.label = confirmLabel;
       dialog.querySelector("#dialog-cancel").onclick = ()=>dialog.close();
-      if (requireCheck) dialog.querySelector("#confirm-cells").onchange = (e)=>{confirm.disabled = !e.target.checked;};
       confirm.onclick = async()=>{
         if (confirm.disabled) return;
         confirm.disabled = true;
@@ -570,20 +634,20 @@
       dialog.showModal();
       dialog.querySelector("#dialog-cancel").focus();
     }
-    _review() {
-      const slots = this._editor ? [...this._slots].sort() : [Number(this._config.slot)];
-      const reason = this._blockReason(slots);
-      if (reason) { this._message = {text:reason,error:true}; this._refresh(); return; }
-      const profile = copy(this._profile);
-      const p = profile.program;
-      const full = Object.keys(FIELDS).map(k=>`<dt>${this._t(FIELDS[k][0])}</dt><dd>${this._fmt(VOLTS.has(k) ? p[k]/1000 : p[k],3)} ${this._t(FIELDS[k][1])}</dd>`).join("");
-      this._dialog(this._t("Apply program?"), `<p class="review-name">${esc(profile.name)}</p><div class="review-slots">${slots.map(n=>`<span>${this._t("Slot ")}${n}</span>`).join("")}</div>${this._summary(profile)}<details class="review-more"><summary>${this._t("View all parameters")}</summary><dl class="review-table">${full}<dt>${this._t("Cycle sequence")}</dt><dd>${esc(p.operation === "breakin" ? [this._t("C → D → C"),this._t("D → C → D")][p.cycle_type] : this._t(CYCLES[p.cycle_type]))}</dd></dl></details><p class="note">${this._t("Parameters will be sent to the selected slots. The charger will stay stopped; start it separately.")}</p>`, this._t("Transmit parameters"), async()=>{
-        const current = this._profiles.find(p=>p.id === profile.id);
-        if (!current || JSON.stringify(current.program) !== JSON.stringify(profile.program)) throw new Error(this._t("The program changed. Close this dialog and review the current parameters."));
-        const blocked = this._blockReason(slots); if (blocked) throw new Error(blocked);
-        const ok = await this._service("apply_profile", {slots,profile_id:profile.id}, () => `${this._t("Parameters transmitted: ")}${slots.map(n=>`${this._t("slot ")}${n}`).join(", ")}${this._t(". Use the slot button to start.")}`);
-        if (!ok) throw new Error(this._message?.text || this._t("Could not transmit the program."));
-      }, false, true);
+    _intent() {
+      return JSON.stringify([this._profile,this._targets,this._attrs.revision]);
+    }
+    async _apply(start) {
+      const slots = this._targets;
+      if (this._busy || this._blockReason(slots) || this._confirmed !== this._intent()) return;
+      this._confirmed = null;
+      const profile = this._profile;
+      const action = start ? (slots.length === 1 ? "Started slot " : "Started slots ")
+                           : (slots.length === 1 ? "Applied to slot " : "Applied to slots ");
+      await this._service("apply_profile", {
+        slots, profile_id:profile.id, revision:this._attrs.revision,
+        confirmed_chemistry:profile.program.battery_type, start
+      }, this._t(action) + slots.join(", "));
     }
   }
   if (!customElements.get(TAG)) customElements.define(TAG, MC3000ProgramsCard);

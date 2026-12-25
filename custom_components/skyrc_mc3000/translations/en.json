@@ -281,7 +281,7 @@
     },
     "apply_profile": {
       "name": "Upload saved profile",
-      "description": "Upload one saved profile to the selected slots without starting it. Stop the slots before uploading. Specify either one slot or a list of slots.",
+      "description": "Send one saved profile to idle slots. Enable Start after upload only to run the profile immediately.",
       "fields": {
         "profile_id": {
           "name": "Profile ID",
@@ -298,6 +298,18 @@
         "validate_only": {
           "name": "Validate only",
           "description": "Validate the saved parameters and return them in the response without sending commands to the charger."
+        },
+        "confirmed_chemistry": {
+          "name": "Confirmed cell chemistry",
+          "description": "Confirm that the cells match the named profile. After upload, set Expected chemistry for these slots. Required to start immediately."
+        },
+        "start": {
+          "name": "Start after upload",
+          "description": "Start all targeted slots after upload and check each result. Requires a profile ID and confirmed cell chemistry."
+        },
+        "revision": {
+          "name": "Library revision",
+          "description": "Use the revision attribute of the program library sensor to reject stale selections."
         }
       }
     },

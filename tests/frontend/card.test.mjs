@@ -55,15 +55,22 @@ assert.equal(editor._dirty,false);assert.equal(editor._pendingSave,null);
 assert.equal(root(editor).querySelector('img'),null,'Saved names cannot create HTML');
 assert.equal(calls.some(c=>c.service==='apply_profile'),false,'Saving cannot touch hardware');
 
-// Applying is asynchronous: temporary disabled controls must preserve all target slots.
-editor._slots=new Set([1,2,3,4]);editor._refresh();editor._review();
-const multiDialog=root(editor).getElementById('dialog');
-const multiCheck=multiDialog.querySelector('#confirm-cells');multiCheck.checked=true;multiCheck.dispatchEvent(new win.Event('change',{bubbles:true}));
-multiDialog.querySelector('#dialog-confirm').click();
+// The single chemistry check is bound to the displayed program and slot set.
+const button=(card,action)=>root(card).querySelector('[data-action='+action+']');
+const check=(card)=>root(card).getElementById('confirm-cells');
+button(editor,'all').click();
+assert.equal(button(editor,'apply-start').disabled,true);
+check(editor).click();
+root(editor).getElementById('target-2').click();
+assert.equal(check(editor).checked,false,'Changing targets clears confirmation');
+button(editor,'all').click();
+check(editor).click();
+button(editor,'apply').click();
 assert.equal(editor._busy,true,'Transfer remains busy until service promise resolves');
 assert.deepEqual([...editor._slots],[1,2,3,4],'Busy refresh must preserve chosen slots');
-assert.equal(multiDialog.querySelector('#dialog-confirm').textContent,'Передавання параметрів…','Modal must show transmission progress');
-assert.equal(root(editor).querySelector('[data-action=apply]').textContent,'Передавання параметрів…','Apply panel must show transmission progress');
+assert.equal(root(editor).getElementById('dialog').open,false,'No modal for sending programs');
+assert.match(root(editor).getElementById('apply-hint').textContent,/Передавання параметрів/);
+assert.equal(calls.at(-1).data.start,false);
 for(const n of [1,2,3,4]){assert.equal(root(editor).getElementById(`target-${n}`).checked,true);assert.equal(root(editor).getElementById(`target-${n}`).disabled,true);}
 await flush();
 assert.deepEqual([...editor._slots],[1,2,3,4],'Chosen slots survive completed transfer');
@@ -74,16 +81,43 @@ editor.hass=snapshot();
 
 const slot=make({slot:1});const select=root(slot).getElementById('slot-profile');select.value='p1';select.dispatchEvent(new win.Event('change',{bubbles:true}));await flush();
 assert.equal(calls.at(-1).service,'select_profile');
-slot._review();const dialog=root(slot).getElementById('dialog');assert.equal(dialog.open,true);
-assert.equal(dialog.querySelector('#dialog-confirm').disabled,true,'Apply requires explicit checkbox');
-const check=dialog.querySelector('#confirm-cells');check.checked=true;check.dispatchEvent(new win.Event('change',{bubbles:true}));dialog.querySelector('#dialog-confirm').click();await flush();
-assert.equal(calls.at(-1).service,'apply_profile');assert.deepEqual(calls.at(-1).data,{slots:[1],profile_id:'p1'});
-assert.equal(calls.some(c=>/start/.test(c.service)),false,'No UI action starts a program');
+assert.equal(button(slot,'apply').disabled,true,'Apply requires the chemistry checkbox');
+const revision=library.revision;
+check(slot).click();button(slot,'apply').click();await flush();
+assert.equal(calls.at(-1).service,'apply_profile');
+assert.deepEqual(calls.at(-1).data,{slots:[1],profile_id:'p1',revision,confirmed_chemistry:'liion',start:false});
+assert.equal(check(slot).checked,false);
+assert.equal(calls.some(c=>c.data.start===true),false,'Apply alone never starts a program');
 
 const phone=snapshot();phone.states['switch.skyrc_mc3000_companion_app_mode'].state='on';slot.hass=phone;assert.equal(root(slot).querySelector('[data-action=apply]').disabled,true,'Phone mode prevents apply');
 const active=snapshot();active.states['sensor.skyrc_mc3000_slot_1_status'].state='charge';slot.hass=active;assert.equal(root(slot).querySelector('[data-action=apply]').disabled,true,'Active slot prevents apply');
-slot.hass=snapshot();slot._review();const stale=root(slot).getElementById('dialog');const ack=stale.querySelector('#confirm-cells');ack.checked=true;ack.dispatchEvent(new win.Event('change',{bubbles:true}));
-library.profiles[0].program.charge_current=.6;slot.hass=snapshot();const before=calls.length;stale.querySelector('#dialog-confirm').click();await flush();assert.equal(calls.length,before,'Stale confirmation cannot write changed profile');assert.equal(stale.open,true);assert.match(stale.querySelector('#dialog-error').textContent,/змінилася/);stale.close();
+slot.hass=snapshot();check(slot).click();
+library.profiles[0].program.charge_current=.6;slot.hass=snapshot();
+const before=calls.length;button(slot,'apply').click();await flush();
+assert.equal(calls.length,before,'Stale confirmation cannot write changed profile');
+assert.equal(check(slot).checked,false);
+const quick=make({mode:'quick'});
+const pick=root(quick).getElementById('slot-profile');
+assert.equal(pick.value,'','Mixed previous selections must not choose a program');
+pick.value='p1';pick.dispatchEvent(new win.Event('change',{bubbles:true}));
+assert.equal(calls.length,before,'Quick picker is local until explicitly applied');
+assert.equal(root(quick).querySelectorAll('input[type=checkbox]').length,1);
+assert.match(button(quick,'apply-start').textContent,/всі 4/);
+check(quick).click();quick.hass=actuallyBusy;
+assert.equal(check(quick).checked,false,'One busy slot blocks the entire group');
+assert.equal(button(quick,'apply-start').disabled,true);
+quick.hass=phone;assert.equal(check(quick).disabled,true);
+quick.hass=snapshot();check(quick).click();
+const quickRevision=library.revision;
+button(quick,'apply-start').click();button(quick,'apply-start').click();await flush();
+assert.equal(calls.length,before+1,'One request for all slots, even on a double click');
+assert.equal(calls.at(-1).service,'apply_profile');
+assert.deepEqual(calls.at(-1).data,{slots:[1,2,3,4],profile_id:'p1',revision:quickRevision,confirmed_chemistry:'liion',start:true});
+assert.equal(check(quick).checked,false);
+check(quick).click();rejectNext=true;button(quick,'apply-start').click();await flush();
+assert.equal(check(quick).checked,false,'Failure consumes the previous confirmation');
+assert.match(root(quick).getElementById('notice').textContent,/Помилка/);
+quick.remove();
 
 editor._load('p1');edit(editor,'name','Моя чернетка');library.profiles.push({...structuredClone(library.profiles[0]),id:'p2',name:'Інший профіль'});library.revision++;editor.hass=snapshot();assert.equal(field(editor,'name').value,'Моя чернетка');assert.equal(editor._conflict,true);
 const conflictCalls=calls.length;await editor._save();assert.equal(calls.length,conflictCalls,'Conflicting draft requires resolution');
@@ -122,15 +156,13 @@ assert.equal(field(english,'cycle_type').options[1].textContent,'C → D → C')
 assert.match(root(english).getElementById('h-maintenance_voltage').textContent,/3\.98–4\.18 V/);
 await english._save();await flush();
 assert.match(root(english).getElementById('notice').textContent,/Program saved in Home Assistant/);
-english._slots=new Set([1,2,3,4]);english._refresh();english._review();
-const englishDialog=root(english).getElementById('dialog');
-assert.equal(englishDialog.querySelector('h3').textContent,'Apply program?');
-assert.match(englishDialog.textContent,/3\.8 V/);
-const englishCheck=englishDialog.querySelector('#confirm-cells');englishCheck.checked=true;englishCheck.dispatchEvent(new win.Event('change',{bubbles:true}));
-englishDialog.querySelector('#dialog-confirm').click();
-assert.equal(englishDialog.querySelector('#dialog-confirm').textContent,'Transmitting parameters…');
+button(english,'all').click();
+assert.match(root(english).getElementById('slot-summary').textContent,/3\.8 V/);
+assert.equal(button(english,'apply-start').textContent,'Apply and start all 4');
+check(english).click();button(english,'apply').click();
+assert.match(root(english).getElementById('apply-hint').textContent,/Transmitting parameters/);
 assert.deepEqual([...english._slots],[1,2,3,4]);await flush();
-assert.match(root(english).getElementById('notice').textContent,/Parameters transmitted: slot 1, slot 2, slot 3, slot 4/);
+assert.match(root(english).getElementById('notice').textContent,/Applied to slots 1, 2, 3, 4/);
 edit(english,'name','User name Заряд must stay unchanged');
 field(english,'name').focus();field(english,'name').setSelectionRange(2,5);root(english).getElementById('advanced').open=true;
 english.hass={...snapshot(),language:'uk-UA'};
@@ -151,11 +183,11 @@ renamedHass.states['sensor.skyrc_mc3000_programs'].attributes.selected['2']='p1'
 for(const n of [1,2,3,4]){delete renamedHass.states[`sensor.skyrc_mc3000_slot_${n}_status`];renamedHass.states[renamedStatuses[n-1]]={state:'standby'};}
 renamedHass.states['switch.renamed_phone_access']={state:'off'};renamed.hass=renamedHass;
 assert.equal(renamed._ready(2),true,'Configured status entity controls readiness');
-assert.equal(root(renamed).querySelector('[data-action=apply]').disabled,false,'Renamed ready slot can be configured');
+check(renamed).click();assert.equal(root(renamed).querySelector('[data-action=apply]').disabled,false,'Renamed ready slot can be configured');
 renamedHass.states[renamedStatuses[1]].state='charge';renamed.hass=renamedHass;
 assert.equal(root(renamed).querySelector('[data-action=apply]').disabled,true,'Renamed running status blocks apply');
 renamedHass.states[renamedStatuses[1]].state='standby';renamedHass.states['switch.renamed_phone_access'].state='on';renamed.hass=renamedHass;
-const renamedCalls=calls.length;renamed._review();assert.equal(calls.length,renamedCalls,'Renamed phone mode prevents commands');assert.equal(root(renamed).getElementById('dialog').open,false);
+const renamedCalls=calls.length;button(renamed,'apply-start').click();assert.equal(calls.length,renamedCalls,'Renamed phone mode prevents commands');assert.equal(root(renamed).getElementById('dialog').open,false);
 for(const bad of [{status_entities:['sensor.one']},{status_entities:['sensor.one','sensor.two','sensor.three',null]},{companion_entity:'sensor.wrong_domain'}]){
  let failed=false;try{renamed.setConfig({slot:2,...bad});}catch(e){failed=true;}assert.equal(failed,true,'Invalid portability override must be rejected');
 }

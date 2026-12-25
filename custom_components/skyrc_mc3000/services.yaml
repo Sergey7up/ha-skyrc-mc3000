@@ -339,7 +339,7 @@ select_profile:
         text: {}
 apply_profile:
   name: Upload saved profile
-  description: Upload one saved profile to the selected slots without starting it. Stop the slots before uploading. Specify either one slot or a list of slots.
+  description: Send one saved profile to idle slots. Enable Start after upload only to run the profile immediately.
   fields:
     profile_id:
       name: Profile ID
@@ -375,6 +375,42 @@ apply_profile:
       selector:
         boolean: {}
       default: false
+    confirmed_chemistry:
+      name: Confirmed cell chemistry
+      description: Confirm that the cells match the named profile. After upload, set Expected chemistry for these slots. Required to start immediately.
+      required: false
+      selector:
+        select:
+          options:
+          - liion
+          - life
+          - liion_4_35
+          - nimh
+          - nicd
+          - nizn
+          - eneloop
+          - ram
+          - batlto
+          - naion
+          translation_key: chemistry
+    start:
+      name: Start after upload
+      description: Start all targeted slots after upload and check each result. Requires a profile ID and confirmed cell chemistry.
+      required: false
+      selector:
+        boolean: {}
+      default: false
+    revision:
+      name: Library revision
+      description: Use the revision attribute of the program library sensor to reject stale selections.
+      required: false
+      advanced: true
+      selector:
+        number:
+          min: 0
+          max: 2147483647
+          step: 1
+          mode: box
 save_cell:
   name: Save battery
   description: Create or update a physical battery record for measurements and reports. Enter the rated capacity and permitted settings from the battery specifications.

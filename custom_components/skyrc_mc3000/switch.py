@@ -66,6 +66,11 @@ class SkyrcMc3000CompanionAppModeSwitch(SkyrcMc3000BaseSwitch):
         self._attr_unique_id = f"skyrc_mc3000_{coordinator.address}_companion_app_mode"
 
     @property
+    def available(self):
+        """Phone handoff is a local preference, even if discovery failed."""
+        return True
+
+    @property
     def is_on(self):
         """Return true if companion app mode is active."""
         return bool(self.coordinator.pause_polling)

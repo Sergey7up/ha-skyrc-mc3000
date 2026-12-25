@@ -131,8 +131,9 @@ def setup_environment():
 
     hass.async_create_task = schedule
 
-    def make_coordinator(hass, address):
+    def make_coordinator(hass, address, *, entry):
         coordinator = Coordinator(hass, address)
+        coordinator.config_entry_id = entry.entry_id
         created.append(coordinator)
         return coordinator
 

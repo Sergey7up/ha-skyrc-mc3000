@@ -309,8 +309,8 @@ class MC3000Client(Mc3000):
         frames = self._build_work_program_frames(channels, program)
         async with self._client_lock:
             await self._exchange_locked(0x11, channels, frames)
-            # Reported firmware needs time after ACK; applying never starts.
-            await asyncio.sleep(5)
+            # One quiet period per mask, following the ESPHome fast path.
+            await asyncio.sleep(0.8)
 
     @staticmethod
     def _build_work_program_frames(channels, program):

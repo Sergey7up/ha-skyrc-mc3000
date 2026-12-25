@@ -3,7 +3,7 @@
 **Four slots. Saved programs. Local Bluetooth control.**
 
 [![Home Assistant 2026.1+](https://img.shields.io/badge/Home%20Assistant-2026.1%2B-18BCF2?logo=homeassistant&logoColor=white)](hacs.json)
-[![Preview 1.2.0b1](https://img.shields.io/badge/Preview-1.2.0b1-orange)](https://github.com/Sergey7up/ha-skyrc-mc3000/releases)
+[![Preview 1.2.0b2](https://img.shields.io/badge/Preview-1.2.0b2-orange)](https://github.com/Sergey7up/ha-skyrc-mc3000/releases)
 
 Monitor each battery, build a named program library, send settings to individual
 slots and inspect the charger's recorded voltage curves from Home Assistant.
@@ -14,7 +14,7 @@ no dedicated MC3000 firmware, cloud account or phone app is required.
 [Manage programs](#saved-programs) · [Check validation](#validation-and-limitations) ·
 [Read the protocol audit](docs/PROTOCOL.md)
 
-> **Prerelease:** `1.2.0b1` extends upstream v1.1.0. Core controls have been checked
+> **Prerelease:** `1.2.0b2` extends upstream v1.1.0. Core controls have been checked
 > on a physical charger; full capacity and 24-hour battery workflows remain
 > experimental and have automated coverage only. See the validation details below.
 
@@ -46,7 +46,7 @@ from HA's adapter or an ESPHome proxy. One charger is supported per HA instance.
    installations, open **HACS**. Add a custom repository of type **Integration**:
    `https://github.com/Sergey7up/ha-skyrc-mc3000`.
 2. Open **SkyRC MC3000** and download the desired version. This fork's preview
-   is `v1.2.0b1`; check its [release notes](https://github.com/Sergey7up/ha-skyrc-mc3000/releases)
+   is `v1.2.0b2`; check its [release notes](https://github.com/Sergey7up/ha-skyrc-mc3000/releases)
    and enable prerelease versions if your store hides them.
 3. Restart Home Assistant. Under **Settings → Devices & services → Add integration**,
    choose **SkyRC MC3000**, then select the charger or enter its Bluetooth address.
@@ -76,8 +76,9 @@ place it within reliable Bluetooth range. The MC3000 commonly advertises as
 the selected device's address.
 
 The charger accepts one BLE client. **Companion app mode** pauses HA polling and
-releases BLE for the SkyRC app; switch it off to return control to HA. It does
-not stop an ordinary charger program. An integration-managed battery test is
+releases BLE for the SkyRC app. HA remembers this switch across restarts and
+skips the initial Bluetooth connection while it is on. Switch it off to return
+control to HA. Ordinary charger programs keep running. An integration-managed battery test is
 paused and its stop is verified before releasing Bluetooth.
 
 ## Dashboard
@@ -86,7 +87,7 @@ Copy `www/mc3000-*-card.js` to `/config/www/mc3000/` and register these JavaScri
 modules under **Settings → Dashboards → Resources**:
 
 ```text
-/local/mc3000/mc3000-programs-card.js?v=1
+/local/mc3000/mc3000-programs-card.js?v=2
 /local/mc3000/mc3000-batteries-card.js?v=1
 /local/mc3000/mc3000-curve-card.js?v=1
 ```
@@ -106,7 +107,8 @@ mode: editor
 # language: en  # Optional en/uk override; otherwise follows HA, falling back to English.
 ```
 
-For a compact selector, replace `mode: editor` with `slot: 1`. Programs and
+Use `mode: quick` for one program across all four slots or `slot: 1` for a single
+slot. The quick card keeps its choice local until you apply it. Programs and
 batteries accept `entity`, `companion_entity` and a four-element `status_entities`
 array for renamed entities. Programs also accept `editor_path`. Curves accept
 `slot`, `entity`, `fetch_entity` and `companion_entity`. Default IDs use the
@@ -151,10 +153,20 @@ discharge currents/voltages, capacity limit, termination currents, temperature
 and time protection, cycle order/count, rest periods, delta peak, trickle and
 restart voltage. Programs are stored in HA and survive restart.
 
-**Save**, **select**, **apply**, and **start** are separate operations. Apply
-uploads a complete program to selected idle slots and never starts it. After
-start, chemistry, mode and status are checked against an upload receipt when
-that receipt remains valid for the current connection.
+Choose a profile and check that the displayed chemistry matches **every cell**
+in the target slots. Confirm once on the card, then choose an action.
+
+- **Apply** sends the settings and leaves the slots stopped.
+- **Apply and start** sends the same profile to the whole selection in one upload
+  and starts the group together. The quick card always targets all four slots.
+  Use **All 4 slots** in the editor or pick a smaller group there.
+
+Saving a profile or changing a selection only updates HA. A confirmed upload
+updates **Expected chemistry** for the selected slots. Changing the program or
+targets clears the confirmation. Before a combined start, HA checks the slots
+and cell voltages. It checks chemistry, mode and status after starting and
+attempts to stop the group if verification fails. Check the physical cells
+yourself. The charger reports program chemistry and cannot identify the cells.
 
 Validation covers Li-ion, LiFePO₄, 4.35 V Li-ion, NiMH, NiCd, Eneloop, NiZn, RAM,
 LTO and Na-ion, with chemistry-specific modes and break-in currents derived from
@@ -169,8 +181,7 @@ profiles in HA; a physical-cell catalogue record is not required.
 
 ![Program editor with saved profiles, electrical limits and slot selection](docs/images/program-editor.png)
 
-*Illustrative data. Saving changes the HA library; applying sends parameters;
-starting a slot is a separate action.*
+*Illustrative data. Use Apply and start only after checking the cells and limits.*
 
 </details>
 
@@ -180,10 +191,16 @@ starting a slot is a separate action.*
 | --- | --- |
 | `save_profile`, `delete_profile` | Persistent named programs |
 | `select_profile` | Remember a profile for one slot |
-| `apply_profile` | Upload to `slot` or `slots`; optional `validate_only` |
+| `apply_profile` | Upload to `slot` or `slots` with optional `start` or `validate_only` |
 | `write_program` | Upload one complete program directly |
 | `start_slot`, `stop_slot` | Control one slot numbered 1–4 |
 | `start_all`, `stop_all`, `refresh` | Device controls |
+
+For `apply_profile`, existing calls still only upload and enforce the configured
+chemistry. To confirm a change, pass an explicit `profile_id` and the matching
+`confirmed_chemistry` code. Only `start: true` requests a combined start, which
+requires both fields. Pass the library sensor's `revision` to reject stale
+requests. With `validate_only: true` the action never contacts the charger.
 
 See the HA action selector for every field. `save_profile` and `apply_profile`
 support response data. API units: main currents **A**, voltages **mV**,

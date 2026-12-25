@@ -78,6 +78,9 @@ def load_coordinator():
     stubs["coordinator_test_package"].__path__ = [str(ROOT)]
     stubs["coordinator_test_package.protocol"].MC3000Client = object
     stubs["coordinator_test_package.const"].DOMAIN = "skyrc_mc3000"
+    stubs[
+        "coordinator_test_package.const"
+    ].CONF_COMPANION_APP_MODE = "companion_app_mode"
     spec = importlib.util.spec_from_file_location(
         "coordinator_test_package.coordinator", ROOT / "coordinator.py"
     )
@@ -187,6 +190,12 @@ class Charger:
             self.state.channels[channel].type, self.state.channels[channel].mode = (
                 self.start_as
             )
+
+    async def start_charge_multi(self, mask):
+        self.events.append(("start_multi", mask))
+        for index, channel in enumerate(self.state.channels):
+            if mask & (1 << index):
+                channel.status = 1
 
     async def stop_charge(self, channel):
         self.events.append(("stop", channel))
@@ -1111,3 +1120,120 @@ async def test_cancelled_manual_stop_remains_unconfirmed_and_releases_quality_lo
     assert job["state"] == "stop_unconfirmed"
     assert not quality.reports
     assert not charger.events
+
+
+@pytest.mark.asyncio
+async def test_phone_access_survives_cold_setup_without_discovery_and_resumes(setup):
+    coordinator, original, _ = setup
+    entry = types.SimpleNamespace(
+        entry_id="test-entry", data={"address": original.address}
+    )
+    coordinator._entry = entry
+
+    def update_entry(target, *, data):
+        assert target is entry and data is not target.data
+        target.data = data
+
+    hass = coordinator.hass
+    hass.config_entries = types.SimpleNamespace(async_update_entry=update_entry)
+    await coordinator.async_enable_companion_app_mode()
+    assert not original.is_connected
+    assert entry.data == {"address": original.address, "companion_app_mode": True}
+    restarted = MODULE.SkyrcMc3000Coordinator(hass, original.address, entry=entry)
+
+    async def unexpected_scan():
+        pytest.fail(
+            "A cold start with phone access enabled must not scan for the charger"
+        )
+
+    restarted._find_device = unexpected_scan
+    await restarted.async_request_refresh()
+    assert restarted.pause_polling
+    assert restarted.data["connection"] == {
+        "connected": False,
+        "stale": True,
+        "last_seen": None,
+        "error": "companion_app_mode",
+    }
+    with pytest.raises(HAError, match="Phone access"):
+        await restarted.async_start_slots([1])
+
+    async def discover():
+        return object()
+
+    restarted._find_device = discover
+    replacement = Charger()
+    with patch.object(MODULE, "Mc3000", lambda device: replacement):
+        await restarted.async_disable_companion_app_mode()
+    assert restarted.data["connection"]["connected"]
+    assert entry.data["companion_app_mode"] is False
+    assert not MODULE.SkyrcMc3000Coordinator(
+        hass, original.address, entry=entry
+    ).pause_polling
+
+
+@pytest.mark.asyncio
+async def test_sync_chemistry_updates_only_confirmed_policies_by_registry_id(setup):
+    coordinator, _, states = setup
+    identifier = (
+        "select",
+        "skyrc_mc3000",
+        "skyrc_mc3000_AA:BB_slot_1_expected_chemistry",
+    )
+    coordinator.hass.entity_registry.entity_ids[identifier] = "select.renamed"
+    states["select.renamed"] = types.SimpleNamespace(state="liion")
+    context = object()
+
+    async def call(domain, service, data, **kwargs):
+        assert (domain, service, data) == (
+            "select",
+            "select_option",
+            {"option": "life"},
+        )
+        assert kwargs["target"]["entity_id"] == ["select.renamed"]
+        assert kwargs["context"] is context
+        states["select.renamed"].state = data["option"]
+
+    coordinator.hass.services = types.SimpleNamespace(async_call=call)
+    await coordinator._sync_confirmed_chemistry({1: "liion"}, "life", context)
+    assert coordinator._expected_chemistry(1) == "life"
+    assert coordinator._expected_chemistry(2) == "any"
+    with pytest.raises(HAError, match="changed during upload"):
+        await coordinator._sync_confirmed_chemistry({1: "liion"}, "nimh", context)
+
+
+@pytest.mark.asyncio
+async def test_combined_start_checks_cells_before_single_mask_and_verifies_all(setup):
+    coordinator, charger, states = setup
+    profile = {"battery_type": "liion", "operation": "charge"}
+    for index in (1, 3):
+        states[f"select.skyrc_mc3000_slot_{index}_expected_chemistry"].state = "liion"
+        coordinator.programs.applied[index] = ("p", charger, profile)
+    charger.state.channels[2].voltage = 0
+    with pytest.raises(HAError, match="Slot 3"):
+        await coordinator._start_slots_locked([1, 3], charger, uploaded=profile)
+    assert all(c[0] == "read" for c in charger.events)
+    charger.state.channels[2].voltage = 3.8
+    await coordinator._start_slots_locked([1, 3], charger, uploaded=profile)
+    assert [c for c in charger.events if c[0] != "read"] == [("start_multi", 5)]
+    assert [ch.status for ch in coordinator.data["channels"]] == [1, 0, 1, 0]
+
+
+@pytest.mark.asyncio
+async def test_uncertain_group_start_ack_stops_all_targets_without_retry(setup):
+    coordinator, charger, _ = setup
+
+    async def start(mask):
+        charger.events.append(("start_multi", mask))
+        raise TimeoutError("no ACK")
+
+    charger.start_charge_multi = start
+    with pytest.raises(TimeoutError):
+        await coordinator.async_start_slots([1, 2, 3, 4])
+    assert [e for e in charger.events if e[0] != "read"] == [
+        ("start_multi", 15),
+        ("stop", 0),
+        ("stop", 1),
+        ("stop", 2),
+        ("stop", 3),
+    ]
