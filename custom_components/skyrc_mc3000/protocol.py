@@ -33,6 +33,13 @@ from skyrc_ble.models import (
 )
 
 
+# The local adapter can deliver a valid status frame after 5–6 seconds.
+# This is a deadline, not a delay. Keep the shorter control ACK timeout.
+READ_COMMANDS = frozenset({0x55, 0x56, 0x57, 0x61})
+READ_TIMEOUT_SECONDS = 8.0
+ACK_TIMEOUT_SECONDS = 4.0
+
+
 class BatteryType(IntEnum):
     LIION = 0
     LIFE = 1
@@ -184,7 +191,9 @@ class MC3000Client(Mc3000):
         self._rx.clear()
         return await super().connect()
 
-    async def _exchange_locked(self, command, selector, frames, timeout=4.0):
+    async def _exchange_locked(
+        self, command, selector, frames, timeout=ACK_TIMEOUT_SECONDS
+    ):
         if self._client is None:
             raise BleakError("MC3000 is not connected")
         self._count_diagnostic("requests")
@@ -238,9 +247,12 @@ class MC3000Client(Mc3000):
         frame = frame[:-1] + bytes([sum(frame[:-1]) & 255])
         selector = payload[0] if payload and command != 0x63 else None
         async with self._client_lock:
-            reply = await self._exchange_locked(
-                command, selector, [frame], 8 if command == 0x56 else 4
+            timeout = (
+                READ_TIMEOUT_SECONDS
+                if command in READ_COMMANDS
+                else ACK_TIMEOUT_SECONDS
             )
+            reply = await self._exchange_locked(command, selector, [frame], timeout)
             if command == 0x63 and reply[2] != 1:
                 self._count_diagnostic("rejected_settings")
                 raise BleakError("MC3000 rejected system settings")

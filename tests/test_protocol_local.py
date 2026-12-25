@@ -146,6 +146,25 @@ async def test_curve_does_not_complete_on_byte_244(connected):
     assert (await task).samples_mv[-1] == 3119
 
 
+@pytest.mark.parametrize(
+    ("command", "timeout"),
+    [(0x55, 8), (0x56, 8), (0x57, 8), (0x61, 8), (0x05, 4), (0xFE, 4), (0x63, 4)],
+)
+async def test_slow_read_budget_does_not_delay_control_acks(
+    connected, command, timeout
+):
+    device, _ = connected
+
+    async def exchange(cmd, selector, frames, timeout):
+        assert cmd == command
+        assert timeout == expected
+        return frame20(cmd, 1, ack=True)
+
+    expected = timeout
+    device._exchange_locked = exchange
+    await device._send_packet(command, [1])
+
+
 async def test_unrelated_frames_and_coalesced_replies(connected):
     device, gatt = connected
     expected = frame20(0xFE, 4, ack=True)
