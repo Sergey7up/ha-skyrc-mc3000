@@ -135,6 +135,14 @@ class SkyrcMc3000Coordinator(DataUpdateCoordinator):
     async def _find_device(self):
         """Find charger BLEDevice using HA Bluetooth first, direct Bleak fallback second."""
         device = await self._find_device_via_ha_bluetooth()
+        if device is None and self.last_seen is not None:
+            # A connected MC3000 stops advertising. After a lost ACK, its
+            # first advertisement may arrive just after the initial lookup.
+            for _ in range(6):
+                await asyncio.sleep(0.4)
+                device = await self._find_device_via_ha_bluetooth()
+                if device is not None:
+                    break
         if device is not None:
             return device
 
@@ -422,7 +430,9 @@ class SkyrcMc3000Coordinator(DataUpdateCoordinator):
             charger = await self._connected_charger_locked()
             await self._start_slots_locked(slots, charger)
 
-    async def _start_slots_locked(self, slots, charger, *, uploaded=None) -> None:
+    async def _start_slots_locked(
+        self, slots, charger, *, uploaded=None, deadline=None
+    ) -> None:
         """Keep a combined upload/start on one live connection under both locks."""
         if not charger.is_connected or self.charger is not charger:
             raise HomeAssistantError(
@@ -450,6 +460,10 @@ class SkyrcMc3000Coordinator(DataUpdateCoordinator):
                 raise HomeAssistantError(
                     f"Slot {slot}: expected {expected}, but the program uses {actual}"
                 )
+        if deadline is not None and time.monotonic() >= deadline:
+            raise HomeAssistantError(
+                "Profile uploaded but start request expired. Check the cells and start again"
+            )
         try:
             # Even a timed-out group ACK may have started every requested slot.
             if len(slots) == 1:

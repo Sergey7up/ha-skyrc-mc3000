@@ -3,7 +3,7 @@
 **Four slots. Saved programs. Local Bluetooth control.**
 
 [![Home Assistant 2026.1+](https://img.shields.io/badge/Home%20Assistant-2026.1%2B-18BCF2?logo=homeassistant&logoColor=white)](hacs.json)
-[![Preview 1.2.0b2](https://img.shields.io/badge/Preview-1.2.0b2-orange)](https://github.com/Sergey7up/ha-skyrc-mc3000/releases)
+[![Preview 1.2.0b3](https://img.shields.io/badge/Preview-1.2.0b3-orange)](https://github.com/Sergey7up/ha-skyrc-mc3000/releases)
 
 Monitor each battery, build a named program library, send settings to individual
 slots and inspect the charger's recorded voltage curves from Home Assistant.
@@ -14,7 +14,7 @@ no dedicated MC3000 firmware, cloud account or phone app is required.
 [Manage programs](#saved-programs) · [Check validation](#validation-and-limitations) ·
 [Read the protocol audit](docs/PROTOCOL.md)
 
-> **Prerelease:** `1.2.0b2` extends upstream v1.1.0. Core controls have been checked
+> **Prerelease:** `1.2.0b3` extends upstream v1.1.0. Core controls have been checked
 > on a physical charger; full capacity and 24-hour battery workflows remain
 > experimental and have automated coverage only. See the validation details below.
 
@@ -46,7 +46,7 @@ from HA's adapter or an ESPHome proxy. One charger is supported per HA instance.
    installations, open **HACS**. Add a custom repository of type **Integration**:
    `https://github.com/Sergey7up/ha-skyrc-mc3000`.
 2. Open **SkyRC MC3000** and download the desired version. This fork's preview
-   is `v1.2.0b2`; check its [release notes](https://github.com/Sergey7up/ha-skyrc-mc3000/releases)
+   is `v1.2.0b3`. Check its [release notes](https://github.com/Sergey7up/ha-skyrc-mc3000/releases)
    and enable prerelease versions if your store hides them.
 3. Restart Home Assistant. Under **Settings → Devices & services → Add integration**,
    choose **SkyRC MC3000**, then select the charger or enter its Bluetooth address.
@@ -167,6 +167,10 @@ targets clears the confirmation. Before a combined start, HA checks the slots
 and cell voltages. It checks chemistry, mode and status after starting and
 attempts to stop the group if verification fails. Check the physical cells
 yourself. The charger reports program chemistry and cannot identify the cells.
+
+If a Bluetooth reconnect delays the combined action, the start request expires
+after 25 seconds. The program may already have reached the charger. Check the
+display and slot status before trying again. HA never retries a start command.
 
 Validation covers Li-ion, LiFePO₄, 4.35 V Li-ion, NiMH, NiCd, Eneloop, NiZn, RAM,
 LTO and Na-ion, with chemistry-specific modes and break-in currents derived from

@@ -1220,6 +1220,38 @@ async def test_combined_start_checks_cells_before_single_mask_and_verifies_all(s
 
 
 @pytest.mark.asyncio
+async def test_reconnect_waits_for_charger_to_advertise_again(setup, monkeypatch):
+    coordinator, _, _ = setup
+    coordinator.last_seen = "previous poll"
+    device = object()
+    responses = iter([None, None, device])
+
+    async def lookup():
+        return next(responses)
+
+    async def fallback():
+        pytest.fail("The Bluetooth proxy found the charger before local scanning")
+
+    monkeypatch.setattr(coordinator, "_find_device_via_ha_bluetooth", lookup)
+    monkeypatch.setattr(coordinator, "_find_device_via_bleak_fallback", fallback)
+    assert await coordinator._find_device() is device
+
+
+@pytest.mark.asyncio
+async def test_expired_group_start_never_sends_start_after_preflight(setup):
+    coordinator, charger, states = setup
+    profile = {"battery_type": "liion", "operation": "charge"}
+    for slot in (1, 2):
+        states[f"select.skyrc_mc3000_slot_{slot}_expected_chemistry"].state = "liion"
+        coordinator.programs.applied[slot] = ("p", charger, profile)
+    with pytest.raises(HAError, match="expired"):
+        await coordinator._start_slots_locked(
+            [1, 2], charger, uploaded=profile, deadline=time.monotonic() - 1
+        )
+    assert all(c[0] == "read" for c in charger.events)
+
+
+@pytest.mark.asyncio
 async def test_uncertain_group_start_ack_stops_all_targets_without_retry(setup):
     coordinator, charger, _ = setup
 

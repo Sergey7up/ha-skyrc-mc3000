@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 import uuid
 from contextlib import nullcontext
 from copy import deepcopy
@@ -28,6 +29,10 @@ from .program_validation import (
     default_program,
 )
 from .protocol import BatteryType, Mode
+
+# Do not start a program long after the dashboard request, even if a proxy
+# finally becomes available. A late upload on its own cannot start a slot.
+START_WINDOW_SECONDS = 25.0
 
 
 def to_wire(program):
@@ -206,12 +211,20 @@ class ProgramLibrary:
         return previous
 
     @staticmethod
-    async def _upload(charger, slots, program):
-        # FE/0F is a display reset on some firmware. Stop separately, then
-        # wait once and send one pair of program frames for the entire mask.
-        for slot in slots:
+    async def _upload(charger, slots, program, *, retry=False):
+        # A redundant stop on a freshly verified standby slot can cause the
+        # charger to ignore the following upload. Reset completed slots, and
+        # use the conservative stop sequence on the single recovery attempt.
+        reset = [
+            slot
+            for slot in slots
+            if retry or int(charger.state.channels[slot - 1].status) == 4
+        ]
+        for slot in reset:
+            # FE/0F is a display reset on some firmware.
             await charger.stop_charge(slot - 1)
-        await asyncio.sleep(0.5)
+        if reset:
+            await asyncio.sleep(1.5)
         await charger.write_program_multi(slot_mask(slots), to_wire(program))
 
     async def apply_program(
@@ -226,6 +239,7 @@ class ProgramLibrary:
         revision=None,
         context=None,
     ):
+        deadline = time.monotonic() + START_WINDOW_SECONDS if start else None
         slots = list(dict.fromkeys(slots))
         if not slots or any(type(s) is not int or s not in range(1, 5) for s in slots):
             raise HomeAssistantError("Select slots 1–4")
@@ -239,6 +253,10 @@ class ProgramLibrary:
         # A queued request must still refer to the profile the user reviewed.
         # Hold all three locks through persistence and optional verified start.
         async with reservation, self.coordinator.control_lock, self.lock:
+            if deadline is not None and time.monotonic() >= deadline:
+                raise HomeAssistantError(
+                    "Start request expired while waiting for the charger"
+                )
             if (revision is not None and revision != self.revision) or (
                 profile_id
                 and self.profiles.get(profile_id)
@@ -249,6 +267,10 @@ class ProgramLibrary:
                 )
             charger = await self.coordinator._ensure_charger()
             previous = await self._preflight(charger, slots, program, confirmed, start)
+            if deadline is not None and time.monotonic() >= deadline:
+                raise HomeAssistantError(
+                    "Start request expired during Bluetooth connection"
+                )
             for slot in slots:
                 self.applied.pop(slot, None)
             self.changed()
@@ -266,7 +288,11 @@ class ProgramLibrary:
                         raise HomeAssistantError(
                             "Expected chemistry changed during upload"
                         )
-                    await self._upload(charger, slots, program)
+                    if deadline is not None and time.monotonic() >= deadline:
+                        raise HomeAssistantError(
+                            "Start request expired during reconnect"
+                        )
+                    await self._upload(charger, slots, program, retry=True)
                 except Exception as retry_error:
                     target = ", ".join(map(str, slots))
                     raise HomeAssistantError(
@@ -289,7 +315,7 @@ class ProgramLibrary:
                 await self.persist()
             if start:
                 await self.coordinator._start_slots_locked(
-                    slots, charger, uploaded=program
+                    slots, charger, uploaded=program, deadline=deadline
                 )
         if not start:
             await self.coordinator.async_request_refresh()

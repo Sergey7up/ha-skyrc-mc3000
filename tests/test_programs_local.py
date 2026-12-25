@@ -180,7 +180,8 @@ class FakeCoordinator:
                 SimpleNamespace(state=chemistry)
             )
 
-    async def _start_slots_locked(self, slots, charger, *, uploaded):
+    async def _start_slots_locked(self, slots, charger, *, uploaded, deadline):
+        assert deadline is not None
         assert self.control_lock.locked() and charger is self.charger
         assert all(
             self._expected_chemistry(s) == uploaded["battery_type"] for s in slots
@@ -451,7 +452,6 @@ async def test_apply_sends_one_masked_program_without_start(environment):
     assert result["slots"] == [1, 3]
     commands = e.coordinator.charger.commands
     assert [(command[0], command[1]) for command in commands] == [
-        ("stop", 0),
         ("stop", 2),
         ("write", 5),
     ]
@@ -541,14 +541,13 @@ async def test_ble_upload_retries_once_on_new_idle_connection_without_start(
     assert e.coordinator.reconnects == 1
     assert recovered.update_count == 1, "Retry must read fresh slot status"
     assert [(item[0], item[1]) for item in original.commands] == [
-        ("stop", 0),
         ("write", 1),
     ]
     assert [(item[0], item[1]) for item in recovered.commands] == [
         ("stop", 0),
         ("write", 1),
     ]
-    assert original.commands[1][2] == recovered.commands[1][2]
+    assert original.commands[0][2] == recovered.commands[1][2]
     assert e.library.applied[1][0] == "Повторна передача"
     assert e.library.applied[1][1] is recovered
     assert e.library.selected == {"1": profile_id}
@@ -614,6 +613,22 @@ async def test_two_ble_upload_failures_report_actionable_error_without_third_att
     assert not e.coordinator.control_lock.locked()
 
 
+async def test_expired_quick_start_fails_before_upload(environment, monkeypatch):
+    e = environment
+    profile_id = await save(e.library)
+    monkeypatch.setattr(e.module, "START_WINDOW_SECONDS", 0)
+    with pytest.raises(HomeAssistantError, match="expired"):
+        await e.library.apply(
+            call(
+                profile_id=profile_id,
+                slots=[1, 2, 3, 4],
+                confirmed_chemistry="liion",
+                start=True,
+            )
+        )
+    assert not e.coordinator.charger.commands
+
+
 async def test_cancelled_upload_is_not_retried(environment):
     e = environment
     profile_id = await save(e.library)
@@ -626,7 +641,6 @@ async def test_cancelled_upload_is_not_retried(environment):
     assert e.coordinator.reconnects == 0
     assert e.library.applied == {}
     assert [(item[0], item[1]) for item in e.coordinator.charger.commands] == [
-        ("stop", 0),
         ("write", 1),
     ]
     assert not e.coordinator.control_lock.locked()
@@ -771,9 +785,9 @@ async def test_one_confirmation_changes_policy_and_starts_in_one_reservation(
         )
     )
     commands = e.coordinator.charger.commands
-    assert [c[0] for c in commands] == ["stop"] * 4 + ["write", "confirm", "start"]
-    assert commands[4][1] == 15
-    assert commands[4][2].charge_current == 0.6
+    assert [c[0] for c in commands] == ["write", "confirm", "start"]
+    assert commands[0][1] == 15
+    assert commands[0][2].charge_current == 0.6
     assert result == {"sent": True, "slots": [1, 2, 3, 4], "started": True}
     assert e.library.selected == {str(slot): profile_id for slot in range(1, 5)}
     assert e.coordinator.refreshes == 0

@@ -13,7 +13,7 @@
   "requirements": [
     "skyrc-ble @ https://github.com/jperquin/skyrc-ble/archive/refs/tags/v3.0.0.zip"
   ],
-  "version": "1.2.0b2",
+  "version": "1.2.0b3",
   "dependencies": [
     "bluetooth",
     "bluetooth_adapters"
