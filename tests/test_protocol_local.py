@@ -165,6 +165,77 @@ async def test_slow_read_budget_does_not_delay_control_acks(
     await device._send_packet(command, [1])
 
 
+async def test_program_ack_budget_is_separate_from_start_and_stop(connected):
+    device, _ = connected
+
+    async def exchange(cmd, mask, frames, timeout):
+        assert (cmd, mask, len(frames), timeout) == (0x11, 15, 2, 8)
+        return frame20(cmd, mask, ack=True)
+
+    device._exchange_locked = exchange
+    await device.write_program_multi(15, protocol.program)
+
+
+async def test_matching_ack_before_second_half_cannot_confirm_program(connected):
+    device, gatt = connected
+
+    async def deliver(_):
+        if len(gatt.writes) == 1:
+            await gatt.notify(frame20(0x11, 15, ack=True))
+            assert not device._reply.done()
+
+    gatt.on_write = deliver
+    with pytest.raises(protocol.BleakError):
+        await device._exchange_locked(0x11, 15, [bytes(20), bytes(20)], 0.01)
+    assert device.diagnostic_snapshot()["counters"]["unmatched_responses"] == 1
+
+
+async def test_pacing_includes_time_in_proxy_and_keeps_program_halves_close(
+    connected, monkeypatch
+):
+    device, gatt = connected
+    now = [10.0]
+    writes = []
+
+    async def sleep(seconds):
+        now[0] += seconds
+
+    async def deliver(_):
+        writes.append(now[0])
+        now[0] += 0.035
+        if len(writes) == 1:
+            await gatt.notify(frame20(0x61, 0))
+        if len(writes) == 3:
+            await gatt.notify(frame20(0x11, 15, ack=True))
+
+    monkeypatch.setattr(protocol, "time", SimpleNamespace(monotonic=lambda: now[0]))
+    monkeypatch.setattr(protocol.asyncio, "sleep", sleep)
+    gatt.on_write = deliver
+    await device._send_packet(0x61)
+    await device.write_program_multi(15, protocol.program)
+    assert writes == pytest.approx([10, 10.15, 10.20])
+
+
+@pytest.mark.parametrize("during", ["between_halves", "waiting_for_reply"])
+async def test_link_loss_does_not_spend_full_ack_budget(connected, during):
+    device, gatt = connected
+
+    async def lose_link(_):
+        if during == "between_halves":
+            device._client = None
+        elif len(gatt.writes) == 2:
+            asyncio.get_running_loop().call_soon(setattr, device, "_client", None)
+
+    gatt.on_write = lose_link
+    with pytest.raises(protocol.BleakError, match="disconnected"):
+        await asyncio.wait_for(device.write_program_multi(15, protocol.program), 1)
+    assert len(gatt.writes) == (1 if during == "between_halves" else 2)
+    assert device.diagnostic_snapshot()["last_failure"] == {
+        "category": "transport_errors",
+        "opcode": "0x11",
+    }
+
+
 async def test_unrelated_frames_and_coalesced_replies(connected):
     device, gatt = connected
     expected = frame20(0xFE, 4, ack=True)

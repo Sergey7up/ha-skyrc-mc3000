@@ -191,7 +191,8 @@ class ProgramLibrary:
     async def _preflight(self, charger, slots, program, confirmed, start):
         await charger.update()
         if not charger.is_connected or not charger.state:
-            raise HomeAssistantError("No fresh connection to the charger")
+            # skyrc-ble can return normally when the link drops mid-poll.
+            raise BleakError("No fresh connection to the charger")
         previous = {}
         for slot in slots:
             state = charger.state.channels[slot - 1]
@@ -211,14 +212,11 @@ class ProgramLibrary:
         return previous
 
     @staticmethod
-    async def _upload(charger, slots, program, *, retry=False):
-        # A redundant stop on a freshly verified standby slot can cause the
-        # charger to ignore the following upload. Reset completed slots, and
-        # use the conservative stop sequence on the single recovery attempt.
+    async def _upload(charger, slots, program):
+        # A redundant stop can cause an idle MC3000 to ignore the following
+        # upload. This also applies after a reconnect and a new preflight.
         reset = [
-            slot
-            for slot in slots
-            if retry or int(charger.state.channels[slot - 1].status) == 4
+            slot for slot in slots if int(charger.state.channels[slot - 1].status) == 4
         ]
         for slot in reset:
             # FE/0F is a display reset on some firmware.
@@ -226,6 +224,61 @@ class ProgramLibrary:
         if reset:
             await asyncio.sleep(1.5)
         await charger.write_program_multi(slot_mask(slots), to_wire(program))
+        return bool(reset)
+
+    @staticmethod
+    def _check_deadline(deadline):
+        if deadline is not None and time.monotonic() >= deadline:
+            raise HomeAssistantError(
+                "Start request expired before the profile was confirmed",
+                translation_domain=DOMAIN,
+                translation_key="profile_start_expired",
+            )
+
+    async def _send_profile(self, slots, program, confirmed, start, deadline):
+        """Recover one interrupted preflight or write. Never replay a start."""
+        previous = None
+        for attempt in range(2):
+            self._check_deadline(deadline)
+            try:
+                charger = (
+                    await self.coordinator._connected_charger_locked()
+                    if attempt
+                    else await self.coordinator._ensure_charger()
+                )
+                self._check_deadline(deadline)
+                checked_at = time.monotonic()
+                current = await self._preflight(
+                    charger, slots, program, confirmed, start
+                )
+                if previous is not None and current != previous:
+                    raise HomeAssistantError("Expected chemistry changed during upload")
+                self._check_deadline(deadline)
+                if previous is None:
+                    previous = current
+                    for slot in slots:
+                        self.applied.pop(slot, None)
+                    self.changed()
+                reset = await self._upload(charger, slots, program)
+                if not charger.is_connected:
+                    raise BleakError("Connection lost after upload")
+            except BleakError as err:
+                if not attempt:
+                    continue
+                if previous is None:
+                    raise HomeAssistantError(
+                        "Could not read all slots. No program was sent",
+                        translation_domain=DOMAIN,
+                        translation_key="profile_read_failed",
+                    ) from err
+                target = ", ".join(map(str, slots))
+                raise HomeAssistantError(
+                    f"Slot {target}: program upload was not confirmed. No start was sent",
+                    translation_domain=DOMAIN,
+                    translation_key="profile_not_confirmed",
+                    translation_placeholders={"slots": target},
+                ) from err
+            return charger, previous, None if reset else checked_at
 
     async def apply_program(
         self,
@@ -253,10 +306,7 @@ class ProgramLibrary:
         # A queued request must still refer to the profile the user reviewed.
         # Hold all three locks through persistence and optional verified start.
         async with reservation, self.coordinator.control_lock, self.lock:
-            if deadline is not None and time.monotonic() >= deadline:
-                raise HomeAssistantError(
-                    "Start request expired while waiting for the charger"
-                )
+            self._check_deadline(deadline)
             if (revision is not None and revision != self.revision) or (
                 profile_id
                 and self.profiles.get(profile_id)
@@ -265,43 +315,9 @@ class ProgramLibrary:
                 raise HomeAssistantError(
                     "The program library has changed. Refresh the page"
                 )
-            charger = await self.coordinator._ensure_charger()
-            previous = await self._preflight(charger, slots, program, confirmed, start)
-            if deadline is not None and time.monotonic() >= deadline:
-                raise HomeAssistantError(
-                    "Start request expired during Bluetooth connection"
-                )
-            for slot in slots:
-                self.applied.pop(slot, None)
-            self.changed()
-            try:
-                await self._upload(charger, slots, program)
-            except BleakError:
-                # A write can be retried once on a freshly verified idle group.
-                # Never repeat a start, or start on the strength of a partial ACK.
-                try:
-                    charger = await self.coordinator._connected_charger_locked()
-                    current = await self._preflight(
-                        charger, slots, program, confirmed, start
-                    )
-                    if current != previous:
-                        raise HomeAssistantError(
-                            "Expected chemistry changed during upload"
-                        )
-                    if deadline is not None and time.monotonic() >= deadline:
-                        raise HomeAssistantError(
-                            "Start request expired during reconnect"
-                        )
-                    await self._upload(charger, slots, program, retry=True)
-                except Exception as retry_error:
-                    target = ", ".join(map(str, slots))
-                    raise HomeAssistantError(
-                        f"Slot {target}: program upload was not confirmed. Check Bluetooth and apply the program again"
-                    ) from retry_error
-            if not charger.is_connected:
-                raise HomeAssistantError(
-                    "Connection lost after upload. Apply the profile again"
-                )
+            charger, previous, checked_at = await self._send_profile(
+                slots, program, confirmed, start, deadline
+            )
             for slot in slots:
                 self.applied[slot] = (name, charger, deepcopy(program))
             self.changed()
@@ -315,7 +331,11 @@ class ProgramLibrary:
                 await self.persist()
             if start:
                 await self.coordinator._start_slots_locked(
-                    slots, charger, uploaded=program, deadline=deadline
+                    slots,
+                    charger,
+                    uploaded=program,
+                    deadline=deadline,
+                    preflight_started=checked_at,
                 )
         if not start:
             await self.coordinator.async_request_refresh()

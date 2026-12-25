@@ -34,6 +34,19 @@ An upload ACK confirms receipt, not a complete parameter readback. The integrati
 
 ## Work-program fields: `0x11`
 
+Independent writes are spaced at least 150 ms apart. The two parts of a
+program share a shorter 50 ms interval measured from the first write's
+submission. Only a matching reply after both submissions can confirm the
+upload. The upload allows up to eight seconds for that reply. Start and stop
+retain their four-second acknowledgement deadline.
+
+For a combined action, HA checks every target on the current connection
+before upload. If the check began within the last five seconds and no slot
+required a reset, HA revalidates those readings under the same lock. Otherwise
+it reads the slots again before starting. Post-start verification always
+requires a new read. A lost start reply triggers stop attempts for the selected
+slots, never a second start.
+
 All multi-byte numeric fields are unsigned big-endian. Main-current API values use amperes; other API values use the wire units below. The editor converts voltage values between volts and millivolts.
 
 | Bytes | Meaning | Units / notes |

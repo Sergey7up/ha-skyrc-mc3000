@@ -18,7 +18,9 @@ ROOT = Path(__file__).parents[1] / "custom_components" / "skyrc_mc3000"
 
 
 class HAError(Exception):
-    pass
+    def __init__(self, message, **kwargs):
+        super().__init__(message)
+        self.translation = kwargs
 
 
 class UpdateFailed(Exception):
@@ -1235,6 +1237,55 @@ async def test_reconnect_waits_for_charger_to_advertise_again(setup, monkeypatch
     monkeypatch.setattr(coordinator, "_find_device_via_ha_bluetooth", lookup)
     monkeypatch.setattr(coordinator, "_find_device_via_bleak_fallback", fallback)
     assert await coordinator._find_device() is device
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "age, before", [(0.01, []), (6.0, [("read",)]), (None, [("read",)])]
+)
+async def test_group_start_reuses_only_immediate_in_transaction_preflight(
+    setup, age, before
+):
+    coordinator, charger, states = setup
+    profile = {"battery_type": "liion", "operation": "charge"}
+    for slot in range(1, 5):
+        states[f"select.skyrc_mc3000_slot_{slot}_expected_chemistry"].state = "liion"
+        coordinator.programs.applied[slot] = ("p", charger, profile)
+    await coordinator._start_slots_locked(
+        [1, 2, 3, 4],
+        charger,
+        uploaded=profile,
+        preflight_started=None if age is None else time.monotonic() - age,
+        deadline=time.monotonic() + 10,
+    )
+    assert charger.events == [*before, ("start_multi", 15), ("read",)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("problem", ["voltage", "busy", "policy", "ack"])
+async def test_immediate_preflight_still_rejects_an_unsafe_group(setup, problem):
+    coordinator, charger, states = setup
+    profile = {"battery_type": "liion", "operation": "charge"}
+    for slot in range(1, 5):
+        states[f"select.skyrc_mc3000_slot_{slot}_expected_chemistry"].state = "liion"
+        coordinator.programs.applied[slot] = ("p", charger, profile)
+    if problem == "voltage":
+        charger.state.channels[3].voltage = 0
+    elif problem == "busy":
+        charger.state.channels[3].status = 1
+    elif problem == "policy":
+        states["select.skyrc_mc3000_slot_4_expected_chemistry"].state = "nimh"
+    else:
+        coordinator.programs.applied.pop(4)
+    with pytest.raises(HAError):
+        await coordinator._start_slots_locked(
+            [1, 2, 3, 4],
+            charger,
+            uploaded=profile,
+            preflight_started=time.monotonic(),
+            deadline=time.monotonic() + 10,
+        )
+    assert not charger.events
 
 
 @pytest.mark.asyncio

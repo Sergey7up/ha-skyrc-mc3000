@@ -7,6 +7,7 @@ protocol notes, and nietonchique/mc3000-mcp. No firmware is uploaded.
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 from copy import deepcopy
 from dataclasses import replace
@@ -33,11 +34,16 @@ from skyrc_ble.models import (
 )
 
 
-# The local adapter can deliver a valid status frame after 5–6 seconds.
-# This is a deadline, not a delay. Keep the shorter control ACK timeout.
+_LOGGER = logging.getLogger(__name__)
+
+# Status and profile replies may reach HA several seconds after the write.
+# Start, stop and settings keep their shorter ACK deadline.
 READ_COMMANDS = frozenset({0x55, 0x56, 0x57, 0x61})
 READ_TIMEOUT_SECONDS = 8.0
+UPLOAD_TIMEOUT_SECONDS = 8.0
 ACK_TIMEOUT_SECONDS = 4.0
+PROGRAM_GAP_SECONDS = 0.05
+COMMAND_GAP_SECONDS = 0.15
 
 
 class BatteryType(IntEnum):
@@ -78,6 +84,7 @@ class MC3000Client(Mc3000):
         self._rx = bytearray()
         self._reply = None
         self._wanted = None
+        self._last_write = None
         self._diagnostic_frames = {}
         self._diagnostic_counters = dict.fromkeys(
             (
@@ -194,20 +201,42 @@ class MC3000Client(Mc3000):
     async def _exchange_locked(
         self, command, selector, frames, timeout=ACK_TIMEOUT_SECONDS
     ):
-        if self._client is None:
+        client = self._client
+        if client is None:
             raise BleakError("MC3000 is not connected")
         self._count_diagnostic("requests")
         self._rx.clear()
-        self._wanted = (command, selector)
         self._reply = asyncio.get_running_loop().create_future()
+        started = time.monotonic()
         try:
             for index, frame in enumerate(frames):
-                if index:
-                    await asyncio.sleep(0.05)
-                await self._client.write_gatt_char(
+                # The MC3000 has no flow control. Space independent commands
+                # apart, but keep the two halves of one program close together.
+                # Include time spent in the proxy write in the gap.
+                if self._last_write is not None:
+                    gap = PROGRAM_GAP_SECONDS if index else COMMAND_GAP_SECONDS
+                    remaining = self._last_write + gap - time.monotonic()
+                    if remaining > 0:
+                        await asyncio.sleep(remaining)
+                if self._client is not client:
+                    raise BleakError("MC3000 disconnected during write")
+                if index == len(frames) - 1:
+                    # Ignore unsolicited replies while pacing the request or
+                    # before the second half of a program has been submitted.
+                    self._rx.clear()
+                    self._wanted = (command, selector)
+                self._last_write = time.monotonic()
+                await client.write_gatt_char(
                     MC3000_CHARACTERISTIC_UUID, bytes(frame), response=False
                 )
-            return await asyncio.wait_for(self._reply, timeout)
+            # The library disconnect callback clears _client but doesn't wake
+            # a pending notification. Don't spend the ACK budget on a dead link.
+            async with asyncio.timeout(timeout):
+                while not self._reply.done():
+                    if self._client is not client:
+                        raise BleakError("MC3000 disconnected before reply")
+                    await asyncio.wait((self._reply,), timeout=0.2)
+            return self._reply.result()
         except (TimeoutError, BleakError, asyncio.CancelledError) as err:
             category = (
                 "cancelled_requests"
@@ -222,10 +251,16 @@ class MC3000Client(Mc3000):
                 "category": category,
                 "opcode": f"0x{command:02x}",
             }
+            _LOGGER.debug(
+                "MC3000 command 0x%02x failed after %.2f s (%s)",
+                command,
+                time.monotonic() - started,
+                category,
+            )
             # Discard the connection after an incomplete stream. Late fragments
             # must never satisfy a subsequent request with the same opcode.
-            client, self._client = self._client, None
-            if client is not None:
+            if self._client is client:
+                self._client = None
                 try:
                     await client.disconnect()
                 except Exception:  # noqa: BLE001, S110 - preserve the original command failure if teardown fails.
@@ -320,7 +355,7 @@ class MC3000Client(Mc3000):
             raise ValueError("Invalid channel mask")
         frames = self._build_work_program_frames(channels, program)
         async with self._client_lock:
-            await self._exchange_locked(0x11, channels, frames)
+            await self._exchange_locked(0x11, channels, frames, UPLOAD_TIMEOUT_SECONDS)
             # One quiet period per mask, following the ESPHome fast path.
             await asyncio.sleep(0.8)
 

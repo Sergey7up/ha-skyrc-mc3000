@@ -168,9 +168,12 @@ and cell voltages. It checks chemistry, mode and status after starting and
 attempts to stop the group if verification fails. Check the physical cells
 yourself. The charger reports program chemistry and cannot identify the cells.
 
-If a Bluetooth reconnect delays the combined action, the start request expires
-after 25 seconds. The program may already have reached the charger. Check the
-display and slot status before trying again. HA never retries a start command.
+An interrupted slot check or program transfer gets one recovery attempt.
+HA reads the slots again after reconnecting and requires the charger to
+acknowledge the entire selection. The start request expires after 25 seconds.
+If you see a timeout, check the charger display and fresh slot readings before
+trying again. The program may already have reached the charger. HA never
+retries a start command.
 
 Validation covers Li-ion, LiFePO₄, 4.35 V Li-ion, NiMH, NiCd, Eneloop, NiZn, RAM,
 LTO and Na-ion, with chemistry-specific modes and break-in currents derived from

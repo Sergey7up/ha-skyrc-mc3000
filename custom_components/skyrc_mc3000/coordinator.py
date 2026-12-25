@@ -32,6 +32,9 @@ _LOGGER = logging.getLogger(__name__)
 
 SCAN_TIMEOUT = 30.0
 UPDATE_INTERVAL = timedelta(seconds=10)
+# Measured from the beginning of this request's own four-slot read. Never
+# use a background poll, a different connection or a pre-reset reading.
+START_PREFLIGHT_MAX_AGE = 5.0
 
 
 class SkyrcMc3000Coordinator(DataUpdateCoordinator):
@@ -431,21 +434,32 @@ class SkyrcMc3000Coordinator(DataUpdateCoordinator):
             await self._start_slots_locked(slots, charger)
 
     async def _start_slots_locked(
-        self, slots, charger, *, uploaded=None, deadline=None
+        self, slots, charger, *, uploaded=None, deadline=None, preflight_started=None
     ) -> None:
         """Keep a combined upload/start on one live connection under both locks."""
         if not charger.is_connected or self.charger is not charger:
             raise HomeAssistantError(
                 "Connection lost before starting. Apply the profile again"
             )
-        data = await self._read_locked(charger)
+        if deadline is not None and time.monotonic() >= deadline:
+            raise self._expired_start()
+        if (
+            uploaded is not None
+            and preflight_started is not None
+            and 0 <= time.monotonic() - preflight_started <= START_PREFLIGHT_MAX_AGE
+        ):
+            # The ACK changes no slot readings. Under the same control lock,
+            # validate this transaction's fresh readings again before START.
+            channels = charger.state.channels
+        else:
+            channels = (await self._read_locked(charger))["channels"]
         if not charger.is_connected:
             raise UpdateFailed("SkyRC MC3000 disconnected before starting")
         if uploaded is not None:
-            self._check_start_cells(data["channels"], slots, uploaded)
+            self._check_start_cells(channels, slots, uploaded)
         # Check the whole selection before starting any slot.
         for slot in slots:
-            channel = data["channels"][slot - 1]
+            channel = channels[slot - 1]
             if channel is None or int(channel.status) not in (0, 4):
                 raise HomeAssistantError(
                     f"Slot {slot}: a program is already running or the charger reports an error"
@@ -461,9 +475,7 @@ class SkyrcMc3000Coordinator(DataUpdateCoordinator):
                     f"Slot {slot}: expected {expected}, but the program uses {actual}"
                 )
         if deadline is not None and time.monotonic() >= deadline:
-            raise HomeAssistantError(
-                "Profile uploaded but start request expired. Check the cells and start again"
-            )
+            raise self._expired_start()
         try:
             # Even a timed-out group ACK may have started every requested slot.
             if len(slots) == 1:
@@ -518,6 +530,14 @@ class SkyrcMc3000Coordinator(DataUpdateCoordinator):
                 except Exception as err:
                     _LOGGER.debug("SkyRC MC3000 post-command refresh failed: %r", err)
             raise
+
+    @staticmethod
+    def _expired_start() -> HomeAssistantError:
+        return HomeAssistantError(
+            "Profile uploaded but start request expired. Check the cells and start again",
+            translation_domain=DOMAIN,
+            translation_key="profile_uploaded_start_expired",
+        )
 
     async def async_stop_slots(self, slots: list[int]) -> None:
         """Send one stop per slot; attempt the entire selection on failure."""

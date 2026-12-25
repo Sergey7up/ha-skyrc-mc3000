@@ -1,4 +1,18 @@
 {
+  "exceptions": {
+    "profile_start_expired": {
+      "message": "Bluetooth took too long to confirm the program. No start command was sent. Check the slots before trying again."
+    },
+    "profile_uploaded_start_expired": {
+      "message": "The charger accepted the program, but the start request expired. Check the cells and start again."
+    },
+    "profile_read_failed": {
+      "message": "Could not check the slots over Bluetooth. No program was sent. Wait for fresh readings and try again."
+    },
+    "profile_not_confirmed": {
+      "message": "The charger did not confirm the program for slots {slots}. No start command was sent. Check Bluetooth and try again."
+    }
+  },
   "config": {
     "step": {
       "user": {

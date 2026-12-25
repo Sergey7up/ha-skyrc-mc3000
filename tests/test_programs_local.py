@@ -19,7 +19,9 @@ import pytest
 
 
 class HomeAssistantError(Exception):
-    pass
+    def __init__(self, message, **kwargs):
+        super().__init__(message)
+        self.translation = kwargs
 
 
 class SupportsResponse(Enum):
@@ -180,7 +182,10 @@ class FakeCoordinator:
                 SimpleNamespace(state=chemistry)
             )
 
-    async def _start_slots_locked(self, slots, charger, *, uploaded, deadline):
+    async def _start_slots_locked(
+        self, slots, charger, *, uploaded, deadline, preflight_started
+    ):
+        self.preflight_started = preflight_started
         assert deadline is not None
         assert self.control_lock.locked() and charger is self.charger
         assert all(
@@ -543,11 +548,7 @@ async def test_ble_upload_retries_once_on_new_idle_connection_without_start(
     assert [(item[0], item[1]) for item in original.commands] == [
         ("write", 1),
     ]
-    assert [(item[0], item[1]) for item in recovered.commands] == [
-        ("stop", 0),
-        ("write", 1),
-    ]
-    assert original.commands[0][2] == recovered.commands[1][2]
+    assert recovered.commands == original.commands
     assert e.library.applied[1][0] == "Повторна передача"
     assert e.library.applied[1][1] is recovered
     assert e.library.selected == {"1": profile_id}
@@ -573,7 +574,12 @@ async def test_ble_retry_rejects_unverified_or_active_slot_after_reconnect(
     e.coordinator.reconnected_charger = recovered
     e.library.applied[1] = ("Старий запис", original, program())
 
-    with pytest.raises(HomeAssistantError, match="program upload was not confirmed"):
+    reason = (
+        "program upload was not confirmed"
+        if state_after_reconnect == "disconnected"
+        else "stop the program and resolve"
+    )
+    with pytest.raises(HomeAssistantError, match=reason):
         await e.library.apply(call(profile_id=profile_id, slots=[1]))
 
     assert e.coordinator.reconnects == 1
@@ -604,6 +610,11 @@ async def test_two_ble_upload_failures_report_actionable_error_without_third_att
         await e.library.apply(call(profile_id=profile_id, slots=[1]))
 
     assert failure.value.__cause__ is retry_error
+    assert failure.value.translation == {
+        "translation_domain": "skyrc_mc3000",
+        "translation_key": "profile_not_confirmed",
+        "translation_placeholders": {"slots": "1"},
+    }
     assert e.coordinator.reconnects == 1
     commands = original.commands + recovered.commands
     assert len([item for item in commands if item[0] == "write"]) == 2
@@ -611,6 +622,74 @@ async def test_two_ble_upload_failures_report_actionable_error_without_third_att
     assert e.library.applied == {}
     assert e.library.selected == {}
     assert not e.coordinator.control_lock.locked()
+
+
+@pytest.mark.parametrize("completed", [True, False])
+async def test_group_upload_recovery_preserves_idle_slots(environment, completed):
+    e = environment
+    pid = await save(e.library)
+    original = e.coordinator.charger
+    original.write_errors = [e.module.BleakError("Lost upload reply")]
+    recovered = FakeCharger()
+    if completed:
+        recovered.state.channels[2].status = 4
+    e.coordinator.reconnected_charger = recovered
+    result = await e.library.apply(
+        call(
+            profile_id=pid, slots=[1, 2, 3, 4], confirmed_chemistry="liion", start=True
+        )
+    )
+    assert result["started"] is True
+    assert recovered.update_count == 1
+    assert [c[:2] for c in original.commands] == [("write", 15)]
+    assert [c[:2] for c in recovered.commands if c[0] != "confirm"] == (
+        ([("stop", 2)] if completed else []) + [("write", 15), ("start", [1, 2, 3, 4])]
+    )
+    assert (e.coordinator.preflight_started is None) is completed
+
+
+async def test_interrupted_first_read_recovers_without_using_partial_state(environment):
+    e = environment
+    pid = await save(e.library)
+    original = e.coordinator.charger
+    original.disconnect_on_update = True
+    original.state.channels[0].voltage = 0
+    recovered = FakeCharger()
+    e.coordinator.reconnected_charger = recovered
+    await e.library.apply(
+        call(
+            profile_id=pid, slots=[1, 2, 3, 4], confirmed_chemistry="liion", start=True
+        )
+    )
+    assert original.commands == []
+    assert recovered.update_count == 1
+    assert [c[0] for c in recovered.commands] == ["write", "confirm", "start"]
+
+
+async def test_expiry_during_reconnect_is_not_misreported_as_an_upload_error(
+    environment, monkeypatch
+):
+    e = environment
+    pid = await save(e.library)
+    first = e.coordinator.charger
+    first.write_errors = [e.module.BleakError("Lost ACK")]
+    recovered = FakeCharger()
+    clock = SimpleNamespace(monotonic=lambda: 0.0)
+    monkeypatch.setattr(e.module, "time", clock)
+
+    async def delayed_reconnect():
+        clock.monotonic = lambda: 26.0
+        return recovered
+
+    e.coordinator._connected_charger_locked = delayed_reconnect
+    with pytest.raises(HomeAssistantError, match="expired") as exc:
+        await e.library.apply(
+            call(profile_id=pid, slots=[1], confirmed_chemistry="liion", start=True)
+        )
+    assert exc.value.translation["translation_key"] == "profile_start_expired"
+    assert recovered.update_count == 0
+    assert recovered.commands == []
+    assert [c[0] for c in first.commands] == ["write"]
 
 
 async def test_expired_quick_start_fails_before_upload(environment, monkeypatch):
