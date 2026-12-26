@@ -87,7 +87,7 @@ Copy `www/mc3000-*-card.js` to `/config/www/mc3000/` and register these JavaScri
 modules under **Settings → Dashboards → Resources**:
 
 ```text
-/local/mc3000/mc3000-programs-card.js?v=2
+/local/mc3000/mc3000-programs-card.js?v=3
 /local/mc3000/mc3000-batteries-card.js?v=1
 /local/mc3000/mc3000-curve-card.js?v=1
 ```
@@ -135,8 +135,12 @@ continuity gaps and resets.
 `input_voltage` is the **input-voltage cutoff setting**, not measured adapter
 voltage. Temperature telemetry is normalized to °C even when the charger displays °F.
 
-Buttons provide refresh, per-slot/all-slot start and stop, and curve retrieval.
-Start checks **Expected chemistry**, resolved through the entity registry so
+The integration's standalone start buttons run the programs already in charger
+memory. They skip profile upload and can reject a start if the charger still
+reports the previous chemistry. Use the Programs card to load a saved HA
+profile and start it in one step.
+
+The standalone buttons check **Expected chemistry**, resolved through the entity registry so
 renaming a select cannot bypass it. Missing/unavailable policies block control;
 select `any` explicitly to opt out. This checks the configured program, not the
 physical cell chemistry.
@@ -153,13 +157,21 @@ discharge currents/voltages, capacity limit, termination currents, temperature
 and time protection, cycle order/count, rest periods, delta peak, trickle and
 restart voltage. Programs are stored in HA and survive restart.
 
-Choose a profile and check that the displayed chemistry matches **every cell**
-in the target slots. Confirm once on the card, then choose an action.
+**HA program** shows the profile you chose. **MC3000 reports** shows the
+chemistry and mode from slot telemetry, grouped by slot when they differ.
+The charger may report an earlier mode until the next start. It does not
+return a saved program name. **Last upload from HA** records the last
+acknowledged transfer for that slot.
 
-- **Apply** sends the settings and leaves the slots stopped.
-- **Apply and start** sends the same profile to the whole selection in one upload
-  and starts the group together. The quick card always targets all four slots.
-  Use **All 4 slots** in the editor or pick a smaller group there.
+Check that the chosen profile matches **every cell** in the target slots.
+Confirm once on the card, then choose an action.
+
+- **Start all** uploads one profile to all four slots, waits for acknowledgement
+  and starts the group. If the slots have different HA selections, choose a
+  shared profile first.
+- **Start** on a slot card uploads the selected profile and starts that slot.
+- **Upload only** sends the settings and leaves the slots stopped.
+- In the editor, select any combination of slots and use **Apply** or **Apply and start**.
 
 Saving a profile or changing a selection only updates HA. A confirmed upload
 updates **Expected chemistry** for the selected slots. Changing the program or

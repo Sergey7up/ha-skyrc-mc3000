@@ -80,9 +80,15 @@
   " V": " В",
   "Program": "Програма",
   "Slot parameters · ": "Параметри слота ",
-  "Saved program": "Збережена програма",
+  "HA program": "Програма HA",
   "All 4 slots": "Усі 4 слоти",
-  "One program for all 4 slots": "Одна програма для всіх 4 слотів",
+  "HA program for all 4 slots": "Програма HA для всіх 4 слотів",
+  "MC3000 reports": "MC3000 повідомляє",
+  "Start all": "Запустити всі",
+  "Start": "Запустити",
+  "Upload only": "Лише передати",
+  "HA will upload the selected program before starting.": "Перед запуском HA передасть вибрану програму в MC3000.",
+  "Choose one program for all four slots.": "Оберіть спільну програму для всіх чотирьох слотів.",
   "Confirm chemistry": "Підтверджую хімію",
   "I confirm ": "Підтверджую ",
   "slots ": "слоти ",
@@ -94,6 +100,8 @@
   "Applied to slots ": "Застосовано до слотів ",
   "Applied to slot ": "Застосовано до слота ",
   "All four slots must be ready.": "Для спільного запуску мають бути готові всі чотири слоти.",
+  "All four slots are busy.": "Усі чотири слоти зайняті.",
+  "Slot is busy.": "Слот зайнятий.",
   "My programs · create and edit": "Мої програми · створити й редагувати",
   "Choose a chemistry": "Оберіть хімію",
   "Slot ": "Слот ",
@@ -134,7 +142,7 @@
   "Saving…": "Збереження…",
   "Choose a program": "Оберіть програму",
   "Create a program first": "Спочатку створіть програму",
-  "Last transmitted: ": "Остання передана: ",
+  "Last upload from HA": "Остання передача з HA",
   "Transmitting parameters… Please wait for completion.": "Передавання параметрів… Дочекайтеся завершення.",
   "The program library is unavailable. Check the MC3000 integration.": "Бібліотека програм недоступна. Перевірте інтеграцію MC3000.",
   "The program library is unavailable.": "Бібліотека програм недоступна.",
@@ -148,7 +156,6 @@
   "Break-in: C/5, calculated from capacity.": "Формування: C/5, розраховується з ємності.",
   "0 disables restart; otherwise ": "0 — вимкнено; або ",
   " V.": " В.",
-  "Program selected. Parameters have not been sent to the slot yet.": "Програму обрано. Параметри ще не передано у слот.",
   "Voltages updated for the selected chemistry. Review them and the other profile parameters.": "Напруги оновлено для обраної хімії. Перевірте їх та інші параметри свого профілю.",
   " — copy": " — копія",
   "Delete program?": "Видалити програму?",
@@ -187,6 +194,10 @@
     naion: {name:"Na-ion", volt:[4,2,4.15], charge:[3.2,4.15], discharge:[1.5,3.5], restart:[3.98,4.18], storage:[3.2,4.15,4], family:"li"}
   };
   const MODES = {charge:"Charge", discharge:"Discharge", cycle:"Cycle", storage:"Storage", refresh:"Refresh", breakin:"Break-in"};
+  // The slot status carries the charger's BatteryType and Mode codes (protocol.py).
+  // It does not expose a saved profile name or identify the physical cell.
+  const REPORTED_CHEM = ["liion","life","liion_4_35","nimh","nicd","nizn","eneloop","ram","batlto","naion"];
+  const REPORTED_MODE = ["charge","refresh","storage","discharge","cycle","breakin"];
   const FIELDS = {
     capacity: ["Capacity limit", "mAh", 0, 50000, 100, "Step 100. 0 disables the limit; Break-in requires the rated capacity."],
     charge_current: ["Charge current", "A", .05, 3, .01, "Choose a current appropriate for this cell."],
@@ -217,11 +228,13 @@
     *{box-sizing:border-box}ha-card{display:block;background:var(--ha-card-background,var(--card-background-color,#1c2531));border-radius:var(--ha-card-border-radius,16px);border:var(--ha-card-border-width,1px) solid var(--ha-card-border-color,var(--divider-color,#394554));box-shadow:var(--ha-card-box-shadow,none)}
     .wrap{padding:20px}.compact{padding:16px}h2,h3,p{margin:0}h2{font-size:22px;font-weight:650;letter-spacing:-.02em}h3{font-size:17px;font-weight:600}.muted,.hint{color:var(--secondary-text-color,#a4b1be)}.hint{font-size:12px;line-height:1.45;display:block;margin-block-start:5px}.intro{font-size:14px;margin-block-start:5px;max-inline-size:72ch}.head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}.eyebrow{text-transform:uppercase;letter-spacing:.12em;font-size:10px;font-weight:700;color:var(--secondary-text-color,#a4b1be);margin-block-end:5px}.icon{display:inline-flex;align-items:center;justify-content:center;inline-size:38px;block-size:38px;border-radius:12px;background:var(--secondary-background-color,#263544);color:var(--primary-color,#48a9fa);flex:none}.title-row{display:flex;align-items:center;gap:10px}.title-row h3{font-size:16px}.count{font-size:12px;white-space:nowrap}.library-layout{display:grid;grid-template-columns:minmax(190px,.8fr) minmax(0,2fr);gap:24px;margin-block-start:24px}.library{min-inline-size:0}.library-label{display:flex;justify-content:space-between;gap:8px;margin-block-end:10px;font-size:12px;color:var(--secondary-text-color,#a4b1be)}.profile-list{display:grid;gap:8px;max-block-size:620px;overflow:auto;padding:2px}.profile-item{display:block;text-align:start;width:100%;border-radius:12px;padding:12px;border:1px solid var(--divider-color,#394554);background:transparent}.profile-item[aria-current=true]{border-color:var(--primary-color,#48a9fa);background:var(--secondary-background-color,#263544);box-shadow:inset 3px 0 0 var(--primary-color,#48a9fa)}.profile-item strong{display:block;font-size:14px;overflow-wrap:anywhere}.profile-item small{display:block;color:var(--secondary-text-color,#a4b1be);font-size:12px;margin-block-start:4px}.empty{padding:20px 12px;border:1px dashed var(--divider-color,#394554);border-radius:12px;font-size:13px;color:var(--secondary-text-color,#a4b1be);text-align:center}.editor{min-inline-size:0}.editor-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-block-end:16px}.badge{font-size:11px;border:1px solid var(--divider-color,#394554);border-radius:20px;padding:4px 9px;color:var(--secondary-text-color,#a4b1be)}.badge.dirty{color:var(--warning-color,#e4b95b)}fieldset{margin:0;padding:0;border:0;min-inline-size:0}legend{padding:0;font-size:13px;font-weight:650;margin-block-end:12px}.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.full{grid-column:1/-1}.field{min-inline-size:0}.field label{display:block;font-size:13px;font-weight:500;margin-block-end:6px}.unit{font-size:12px;font-weight:400;color:var(--secondary-text-color,#a4b1be)}input,select,button{font:inherit;font-size:16px;color:var(--primary-text-color,#e6edf3)}input:not([type=checkbox]),select{display:block;width:100%;min-inline-size:0;min-block-size:48px;border:1px solid var(--input-outlined-idle-border-color,var(--divider-color,#65717d));border-radius:9px;padding:10px 12px;background:var(--input-fill-color,var(--secondary-background-color,#263544));color-scheme:inherit}select{padding-inline-end:8px}input[type=checkbox]{accent-color:var(--primary-color,#48a9fa);inline-size:20px;block-size:20px;flex:none}button,a{touch-action:manipulation}button{cursor:pointer;min-block-size:44px;padding:10px 14px;border:1px solid var(--divider-color,#394554);border-radius:10px;background:transparent;font-size:13px;font-weight:600;line-height:1.35}button:hover:not(:disabled){background:var(--secondary-background-color,#263544)}button.primary{background:var(--primary-color,#48a9fa);border-color:var(--primary-color,#48a9fa);color:var(--text-primary-color,#fff)}button.primary:hover:not(:disabled){filter:brightness(1.08)}button.danger{color:var(--error-color,#ef7979)}button:disabled{opacity:.46;cursor:default}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--primary-color,#48a9fa);outline-offset:3px}input:user-invalid,input[aria-invalid=true],select[aria-invalid=true]{border-color:var(--error-color,#ef7979)}.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.save-bar{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;margin-block-start:20px;padding-block-start:18px;border-block-start:1px solid var(--divider-color,#394554)}.save-bar .hint{margin:0;max-inline-size:34ch}.section{padding-block-start:22px;margin-block-start:22px;border-block-start:1px solid var(--divider-color,#394554)}details{margin-block-start:20px;border:1px solid var(--divider-color,#394554);border-radius:12px;padding:0 14px}summary{cursor:pointer;font-size:14px;font-weight:600;padding-block:15px;min-block-size:48px}details .fields{padding-block:4px 17px}.note{font-size:12px;padding:10px 12px;background:var(--secondary-background-color,#263544);border-radius:9px;margin-block:14px;line-height:1.5}.notice{padding:11px 13px;border-inline-start:3px solid var(--primary-color,#48a9fa);background:var(--secondary-background-color,#263544);border-radius:8px;font-size:13px;margin-block-start:14px;overflow-wrap:anywhere}.notice.error{border-color:var(--error-color,#ef7979)}.notice.warning{border-color:var(--warning-color,#e4b95b)}.notice[hidden],[hidden]{display:none!important}.notice button{margin-block-start:8px}.apply-panel{padding:16px;border-radius:12px;background:var(--secondary-background-color,#263544);margin-block-start:22px}.apply-panel p{font-size:12px;margin-block-start:5px}.slot-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-block:14px}.slot-choice{display:flex;gap:5px;align-items:center;min-block-size:54px;padding:6px;border:1px solid var(--divider-color,#394554);border-radius:9px;font-size:12px}.slot-choice label{cursor:pointer;min-inline-size:0}.slot-choice span{display:block;font-size:10px;color:var(--secondary-text-color,#a4b1be);overflow-wrap:anywhere}.slot-choice:has(input:checked){border-color:var(--primary-color,#48a9fa)}.slot-choice:has(input:disabled){opacity:.5}.profile-summary{display:grid;grid-template-columns:1fr 1fr;gap:12px 8px;margin-block:16px}.metric{min-inline-size:0}.metric small{display:block;font-size:10px;color:var(--secondary-text-color,#a4b1be);text-transform:uppercase;letter-spacing:.05em}.metric strong{font-weight:600;font-size:14px;overflow-wrap:anywhere}.compact .field{margin-block-start:16px}.compact .apply-hint{margin-block:10px;font-size:12px}.manage{display:flex;justify-content:space-between;gap:10px;align-items:center;min-block-size:44px;font-size:12px;text-decoration:none;color:var(--primary-color,#48a9fa);margin-block-start:8px}.manage span:last-child{font-size:20px}.applied{font-size:11px;color:var(--secondary-text-color,#a4b1be);margin-block-start:8px;overflow-wrap:anywhere}dialog{color:var(--primary-text-color,#e6edf3);background:var(--card-background-color,#1c2531);border:1px solid var(--divider-color,#394554);border-radius:18px;inline-size:min(520px,calc(100vw - 28px));max-block-size:calc(100dvh - 40px);padding:24px;overflow:auto;box-shadow:0 20px 80px #0006}dialog::backdrop{background:#0008}dialog h3{font-size:20px;margin-block-end:10px}dialog p{font-size:14px;overflow-wrap:anywhere}dialog .toolbar{justify-content:flex-end;margin-block-start:20px}.confirm-cell{display:flex;gap:10px;align-items:flex-start;font-size:13px;margin-block-start:18px}.confirm-cell label{padding-block-start:3px}.busy-label{font-size:12px;color:var(--secondary-text-color,#a4b1be)}
     .compact .field{margin-block-start:0}.apply-panel{margin-block:14px 22px}.apply-panel[hidden],.apply-hint[hidden]{display:none}
+    .reported{font-size:13px;margin-block-start:10px;overflow-wrap:anywhere}.reported strong{color:var(--primary-text-color);font-weight:550}
+    .quick .readings{display:flex;align-items:baseline;gap:0 24px;flex-wrap:wrap}.quick .applied{font-size:13px}
     .confirm-cell{align-items:center;margin-block:4px 8px;min-height:44px;cursor:pointer}.confirm-cell:has(:disabled){opacity:.65;cursor:default}
     .apply-actions{display:flex;flex-wrap:wrap;gap:8px}.apply-actions button{flex:1 0 auto;max-inline-size:100%}.apply-actions button.primary{flex-grow:2}
     .quick .profile-summary,.apply-panel .profile-summary{margin-block:10px 0}.apply-panel fieldset{margin-block-start:14px}.quick .apply-controls,.quick .program-picker{min-inline-size:0}
     @container mc3000 (min-width:540px){.quick .program-picker{display:grid;grid-template-columns:minmax(170px,1fr) 2fr;gap:20px;align-items:center}.quick .profile-summary{margin:0}.quick .apply-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:8px}.quick .apply-actions{flex:1 1 auto}.quick .apply-hint{flex:1 0 100%;margin-bottom:0}.quick .confirm-cell{margin:0}.apply-panel .profile-summary{grid-template-columns:repeat(4,minmax(0,1fr))}}
-    @container mc3000 (min-width:790px){.quick .profile-summary{grid-template-columns:repeat(4,minmax(0,1fr))}.quick .apply-actions{flex:0 1 auto;margin-inline-start:auto}}
+    @container mc3000 (min-width:790px){.quick .profile-summary{grid-template-columns:repeat(4,minmax(0,1fr))}.quick .apply-actions{flex:0 1 auto}.quick .apply-controls{column-gap:24px;row-gap:0}}
     @container mc3000 (max-width:650px){.library-layout{grid-template-columns:minmax(0,1fr);gap:22px}.profile-list{display:flex;max-block-size:180px;overflow:auto}.profile-item{min-inline-size:160px;max-inline-size:230px;flex:1 0 160px}.wrap{padding:16px}.editor-heading{margin-block-end:14px}.head h2{font-size:20px}}
     @container mc3000 (max-width:390px){.fields{grid-template-columns:minmax(0,1fr)}.slot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.save-bar .primary{width:100%}.save-bar .hint{max-inline-size:none}.head{gap:12px}.head>.primary{width:100%}}
     @media (prefers-reduced-motion:no-preference){button{transition:background .15s ease,border-color .15s ease}}@media (forced-colors:active){.profile-item[aria-current=true]{border:3px solid Highlight}.badge{border-color:CanvasText}}
@@ -248,6 +261,8 @@
       if (config.language !== undefined && !["en","uk"].includes(config.language)) throw new Error(this._t("language must be en or uk"));
       if (!["editor","quick"].includes(config.mode) && ![1,2,3,4].includes(Number(config.slot))) throw new Error(this._t("Set slot: 1–4 or mode: editor or quick"));
       this._slotSelection = undefined;
+      this._lastSelection = undefined;
+      this._confirmed = null;
       this._slots.clear();
       this._config = {entity:"sensor.skyrc_mc3000_programs", editor_path:"/dashboard-mc3000/programs", companion_entity:"switch.skyrc_mc3000_companion_app_mode", status_entities:[1,2,3,4].map(slot=>`sensor.skyrc_mc3000_slot_${slot}_status`), ...config};
       if (typeof this._config.companion_entity !== "string" || !/^switch\.[a-z0-9_]+$/.test(this._config.companion_entity)) throw new Error(this._t("companion_entity must be a switch entity ID"));
@@ -268,7 +283,18 @@
       if (changed && this._dirty && !this._pendingSave) this._conflict = true;
       if (!this._dirty || !changed && !this._conflict) this._revision = this._attrs.revision || 0;
       this._lastProfiles = profiles;
-      if (!this._editor && !this._quick && this._slotSelection && this._attrs.selected?.[String(this._config.slot)] === this._slotSelection) this._slotSelection = undefined;
+      if (!this._editor) {
+        // A temporary picker choice must not mask a later selection from another card.
+        const selected = this._targets.map(n=>this._attrs.selected?.[n]);
+        const signature = JSON.stringify(selected);
+        if (this._lastSelection !== undefined && this._lastSelection !== signature) {
+          this._slotSelection = undefined;
+          this._confirmed = null;
+          this._message = null;
+        }
+        this._lastSelection = signature;
+        if (selected.every(id=>id === this._slotSelection)) this._slotSelection = undefined;
+      }
       if (this._pendingSave) {
         const p = this._profiles.find((p) => p.name === this._pendingSave.name && JSON.stringify(p.program) === JSON.stringify(this._pendingSave.program));
         // Backends may serialize keys in a different order.
@@ -317,6 +343,27 @@
       const value = this._draft.program[key];
       return `<div class="field"><label for="f-${key}">${label}${unit ? ` <span class="unit">· ${unit}</span>` : ""}</label><input id="f-${key}" name="${key}" type="number" inputmode="${step < 1 ? "decimal" : "numeric"}" min="${min}" max="${max}" step="${step}" value="${esc(value)}" required aria-describedby="h-${key}"><span class="hint" id="h-${key}">${hint}</span></div>`;
     }
+    _reportedProgram() {
+      const groups = new Map();
+      const connection = this._hass?.states?.["sensor.skyrc_mc3000_connection"];
+      const stale = this._phone || !this._online || connection?.attributes?.stale ||
+        (connection && connection.state !== "connected");
+      for (const n of this._targets) {
+        const status = this._hass?.states?.[this._config.status_entities[n-1]];
+        const attrs = status?.attributes;
+        const chemistry = Number.isInteger(attrs?.chemistry_code) && REPORTED_CHEM[attrs.chemistry_code];
+        const mode = Number.isInteger(attrs?.mode_code) && REPORTED_MODE[attrs.mode_code];
+        const values = [];
+        if (!stale && !["unknown","unavailable"].includes(this._state(n))) {
+          if (chemistry) values.push(chemistry === "liion" ? "Li-ion" : this._t(CHEM[chemistry].name));
+          if (mode) values.push(this._t(MODES[mode]));
+        }
+        const label = values.join(" / ") || this._t("No data");
+        if (!groups.has(label)) groups.set(label, []);
+        groups.get(label).push(n);
+      }
+      return [...groups].map(([label,slots])=>groups.size === 1 ? label : slots.join(", ") + " — " + label).join(" · ");
+    }
     _summary(profile) {
       if (!profile) return `<p class="muted apply-hint">${this._t("Choose a saved program.")}</p>`;
       const p = profile.program;
@@ -358,18 +405,22 @@
       return `<p class="muted apply-hint" id="apply-hint" role="status" hidden></p>
         <label class="confirm-cell" for="confirm-cells"><input id="confirm-cells" type="checkbox" aria-describedby="apply-hint"><span id="confirm-label"></span></label>
         <div class="apply-actions">
-          <button type="button" data-action="apply">${this._t("Apply")}</button>
+          <button type="button" data-action="apply">${this._t(this._editor ? "Apply" : "Upload only")}</button>
           <button type="button" class="primary" data-action="apply-start"></button>
         </div>`;
     }
     _slotHTML() {
-      const title = this._quick ? this._t("One program for all 4 slots") : this._t("Slot ") + Number(this._config.slot) + " · " + this._t("Saved program");
+      const title = this._quick ? this._t("HA program for all 4 slots") : this._t("Slot ") + Number(this._config.slot) + " · " + this._t("HA program");
       return `<div class="program-picker">
         <div class="field"><label for="slot-profile">${title}</label><select id="slot-profile" name="slot-profile"></select></div>
         <div id="slot-summary"></div>
       </div>
+      <div class="readings">
+        <p class="reported muted">${this._t("MC3000 reports")} · <strong id="reported"></strong></p>
+        <p class="applied" id="applied"></p>
+      </div>
       <div class="apply-controls">${this._controlsHTML()}</div>
-      ${this._quick ? "" : `<p class="applied" id="applied"></p><a class="manage" href="${esc(this._config.editor_path)}"><span>${this._t("My programs · create and edit")}</span><span aria-hidden="true">↗</span></a>`}`;
+      ${this._quick ? "" : `<a class="manage" href="${esc(this._config.editor_path)}"><span>${this._t("My programs · create and edit")}</span><span aria-hidden="true">↗</span></a>`}`;
     }
     _editorHTML() {
       const d = this._draft;
@@ -407,10 +458,12 @@
         const selected = this._profile?.id || "";
         this._setOptions(select,this._profiles.map(p=>[p.id,p.name]),selected,this._profiles.length ? this._t("Choose a program") : this._t("Create a program first"));
         select.disabled = this._busy || !this._online;
-        if (!this._quick) {
-          const applied = this._attrs.applied?.[String(this._config.slot)];
-          root.getElementById("applied").textContent = applied ? this._t("Last transmitted: ") + applied : "";
-        }
+        root.getElementById("reported").textContent = this._reportedProgram();
+        const uploads = this._targets.map(n=>this._attrs.applied?.[n]);
+        const common = uploads[0] && uploads.every(name=>name === uploads[0]);
+        const history = root.getElementById("applied");
+        history.hidden = !common;
+        history.textContent = common ? this._t("Last upload from HA") + " · " + uploads[0] : "";
       }
       const targets = this._targets;
       const profile = this._profile;
@@ -422,7 +475,8 @@
       const blocked = this._blockReason(targets);
       const applying = this._busyService === "apply_profile";
       const hint = root.getElementById("apply-hint");
-      hint.textContent = applying ? this._t("Transmitting parameters… Please wait for completion.") : blocked;
+      hint.textContent = applying ? this._t("Transmitting parameters… Please wait for completion.")
+        : blocked || (this._editor ? "" : this._t("HA will upload the selected program before starting."));
       hint.hidden = !hint.textContent;
       const checkbox = root.getElementById("confirm-cells");
       if (blocked || this._confirmed !== this._intent()) this._confirmed = null;
@@ -434,7 +488,8 @@
         ? this._t("I confirm ") + this._t(CHEM[chemistry]?.name || chemistry) + " · " + where
         : this._t("Confirm chemistry");
       const start = root.querySelector('[data-action="apply-start"]');
-      start.textContent = this._t(targets.length === 4 ? "Apply and start all 4" : "Apply and start");
+      start.textContent = this._editor ? this._t(targets.length === 4 ? "Apply and start all 4" : "Apply and start")
+        : this._t(this._quick ? "Start all" : "Start");
       start.disabled = root.querySelector('[data-action="apply"]').disabled = !checkbox.checked || checkbox.disabled;
       for (const b of root.querySelectorAll('[data-action="new"],.profile-item')) b.disabled = this._busy;
       const notice = root.getElementById("notice");
@@ -446,9 +501,12 @@
     _blockReason(targets) {
       if (!this._online) return this._t("The program library is unavailable.");
       if (this._phone) return this._t("Phone access is enabled. Disable it to send a program from HA.");
-      if (!this._profile) return this._t("Save and select a program first.");
+      if (!this._profile) return this._t(this._quick && this._profiles.length ? "Choose one program for all four slots." : "Save and select a program first.");
       if (this._editor && (this._dirty || this._pendingSave)) return this._t("Save the program changes first.");
       if (!targets.length) return this._t("Choose ready slots for this program.");
+      if (!this._editor && targets.every(n=>["charge","discharge","pause"].includes(this._state(n)))) {
+        return this._t(this._quick ? "All four slots are busy." : "Slot is busy.");
+      }
       if (targets.some(n=>!this._ready(n))) return this._t(this._quick ? "All four slots must be ready." : "Stop the slot first and wait until it is ready.");
       return "";
     }
@@ -507,7 +565,7 @@
         if (!el.value) { this._slotSelection = ""; this._refresh(); return; }
         const before = this._slotSelection;
         this._slotSelection = el.value;
-        await this._service("select_profile", {slot:Number(this._config.slot),profile_id:el.value}, this._t("Program selected. Parameters have not been sent to the slot yet."), ()=>{ this._slotSelection = before; });
+        await this._service("select_profile", {slot:Number(this._config.slot),profile_id:el.value}, null, ()=>{ this._slotSelection = before; });
       } else if (el.dataset.slot) {
         const n = Number(el.dataset.slot); if (el.checked) this._slots.add(n); else this._slots.delete(n); this._refresh();
       } else if (el.name === "battery_type") {
@@ -614,7 +672,11 @@
     async _service(service, data, success, rollback) {
       if (this._busy) return false;
       this._busy = true; this._busyService = service; this._message = null; this._refresh();
-      try { await this._hass.callService("skyrc_mc3000", service, data); this._message = {text:typeof success === "function" ? success() : this._t(success)}; return true; }
+      try {
+        await this._hass.callService("skyrc_mc3000", service, data);
+        this._message = success ? {text:typeof success === "function" ? success() : this._t(success)} : null;
+        return true;
+      }
       catch (err) { rollback?.(); this._message = {text:err?.message || String(err),error:true}; return false; }
       finally { this._busy = false; this._busyService = null; this._refresh(); }
     }

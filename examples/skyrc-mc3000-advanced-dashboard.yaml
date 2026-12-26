@@ -7,7 +7,7 @@
 #
 # First copy the three modules from this repository to /config/www/mc3000/
 # and register each as type: module under Settings > Dashboards > Resources:
-#   /local/mc3000/mc3000-programs-card.js?v=2
+#   /local/mc3000/mc3000-programs-card.js?v=3
 #   /local/mc3000/mc3000-batteries-card.js?v=1
 #   /local/mc3000/mc3000-curve-card.js?v=1
 # Increment the URL version when updating the files. No other custom cards,
@@ -27,9 +27,8 @@
 # The optional Battery lab view and its overview navigation badge may be removed
 # if you do not want physical-cell records or managed quality tests.
 #
-# A full-width quick card sits above the four slot columns. Standalone Start
-# buttons use the settings already on the charger. Apply leaves the slots
-# stopped unless the user explicitly chooses Apply and start.
+# Start all and Start upload the selected HA profile before starting the
+# chosen slots. Upload only sends the profile and leaves the slots stopped.
 title: SkyRC MC3000
 views:
   - title: Slots
@@ -77,6 +76,7 @@ views:
         cards:
           - type: custom:mc3000-programs-card
             mode: quick
+            language: en
             grid_options:
               columns: full
               rows: auto
@@ -137,32 +137,6 @@ views:
               columns: full
               rows: auto
           - type: shortcut
-            label: Start
-            icon: mdi:play
-            tap_action:
-              action: perform-action
-              perform_action: button.press
-              target:
-                entity_id: button.skyrc_mc3000_slot_1_start
-              confirmation:
-                text: Start slot 1 with its current charger program? Check that the inserted cell matches
-                  the chemistry and limits you applied.
-            grid_options:
-              columns: 6
-              rows: 1
-            visibility:
-              - condition: state
-                entity: switch.skyrc_mc3000_companion_app_mode
-                state: 'off'
-              - condition: or
-                conditions:
-                  - condition: state
-                    entity: sensor.skyrc_mc3000_slot_1_status
-                    state: standby
-                  - condition: state
-                    entity: sensor.skyrc_mc3000_slot_1_status
-                    state: done
-          - type: shortcut
             label: Stop
             icon: mdi:stop
             tap_action:
@@ -171,7 +145,7 @@ views:
               target:
                 entity_id: button.skyrc_mc3000_slot_1_stop
             grid_options:
-              columns: 6
+              columns: full
               rows: 1
             visibility:
               - condition: state
@@ -266,32 +240,6 @@ views:
               columns: full
               rows: auto
           - type: shortcut
-            label: Start
-            icon: mdi:play
-            tap_action:
-              action: perform-action
-              perform_action: button.press
-              target:
-                entity_id: button.skyrc_mc3000_slot_2_start
-              confirmation:
-                text: Start slot 2 with its current charger program? Check that the inserted cell matches
-                  the chemistry and limits you applied.
-            grid_options:
-              columns: 6
-              rows: 1
-            visibility:
-              - condition: state
-                entity: switch.skyrc_mc3000_companion_app_mode
-                state: 'off'
-              - condition: or
-                conditions:
-                  - condition: state
-                    entity: sensor.skyrc_mc3000_slot_2_status
-                    state: standby
-                  - condition: state
-                    entity: sensor.skyrc_mc3000_slot_2_status
-                    state: done
-          - type: shortcut
             label: Stop
             icon: mdi:stop
             tap_action:
@@ -300,7 +248,7 @@ views:
               target:
                 entity_id: button.skyrc_mc3000_slot_2_stop
             grid_options:
-              columns: 6
+              columns: full
               rows: 1
             visibility:
               - condition: state
@@ -395,32 +343,6 @@ views:
               columns: full
               rows: auto
           - type: shortcut
-            label: Start
-            icon: mdi:play
-            tap_action:
-              action: perform-action
-              perform_action: button.press
-              target:
-                entity_id: button.skyrc_mc3000_slot_3_start
-              confirmation:
-                text: Start slot 3 with its current charger program? Check that the inserted cell matches
-                  the chemistry and limits you applied.
-            grid_options:
-              columns: 6
-              rows: 1
-            visibility:
-              - condition: state
-                entity: switch.skyrc_mc3000_companion_app_mode
-                state: 'off'
-              - condition: or
-                conditions:
-                  - condition: state
-                    entity: sensor.skyrc_mc3000_slot_3_status
-                    state: standby
-                  - condition: state
-                    entity: sensor.skyrc_mc3000_slot_3_status
-                    state: done
-          - type: shortcut
             label: Stop
             icon: mdi:stop
             tap_action:
@@ -429,7 +351,7 @@ views:
               target:
                 entity_id: button.skyrc_mc3000_slot_3_stop
             grid_options:
-              columns: 6
+              columns: full
               rows: 1
             visibility:
               - condition: state
@@ -524,32 +446,6 @@ views:
               columns: full
               rows: auto
           - type: shortcut
-            label: Start
-            icon: mdi:play
-            tap_action:
-              action: perform-action
-              perform_action: button.press
-              target:
-                entity_id: button.skyrc_mc3000_slot_4_start
-              confirmation:
-                text: Start slot 4 with its current charger program? Check that the inserted cell matches
-                  the chemistry and limits you applied.
-            grid_options:
-              columns: 6
-              rows: 1
-            visibility:
-              - condition: state
-                entity: switch.skyrc_mc3000_companion_app_mode
-                state: 'off'
-              - condition: or
-                conditions:
-                  - condition: state
-                    entity: sensor.skyrc_mc3000_slot_4_status
-                    state: standby
-                  - condition: state
-                    entity: sensor.skyrc_mc3000_slot_4_status
-                    state: done
-          - type: shortcut
             label: Stop
             icon: mdi:stop
             tap_action:
@@ -558,7 +454,7 @@ views:
               target:
                 entity_id: button.skyrc_mc3000_slot_4_stop
             grid_options:
-              columns: 6
+              columns: full
               rows: 1
             visibility:
               - condition: state

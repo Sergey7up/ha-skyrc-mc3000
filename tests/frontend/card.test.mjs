@@ -28,7 +28,10 @@ const snapshot=()=>({language,states:{
     library.profiles=library.profiles.filter(p=>p.id!==id);
     library.profiles.push({id,name:data.name,program:structuredClone(data.program)});
   }else if(service==='select_profile') library.selected[String(data.slot)]=data.profile_id;
-  else if(service==='apply_profile') for(const slot of data.slots) library.applied[String(slot)]=library.profiles.find(p=>p.id===data.profile_id).name;
+  else if(service==='apply_profile') for(const slot of data.slots) {
+    library.selected[String(slot)]=data.profile_id;
+    library.applied[String(slot)]=library.profiles.find(p=>p.id===data.profile_id).name;
+  }
   else if(service==='delete_profile') library.profiles=library.profiles.filter(p=>p.id!==data.profile_id);
   library.revision++;
   for(const card of cards) card.hass=snapshot();
@@ -96,17 +99,20 @@ library.profiles[0].program.charge_current=.6;slot.hass=snapshot();
 const before=calls.length;button(slot,'apply').click();await flush();
 assert.equal(calls.length,before,'Stale confirmation cannot write changed profile');
 assert.equal(check(slot).checked,false);
+library.selected={1:'p1'};library.revision++;
 const quick=make({mode:'quick'});
 const pick=root(quick).getElementById('slot-profile');
 assert.equal(pick.value,'','Mixed previous selections must not choose a program');
 pick.value='p1';pick.dispatchEvent(new win.Event('change',{bubbles:true}));
 assert.equal(calls.length,before,'Quick picker is local until explicitly applied');
 assert.equal(root(quick).querySelectorAll('input[type=checkbox]').length,1);
-assert.match(button(quick,'apply-start').textContent,/всі 4/);
-check(quick).click();quick.hass=actuallyBusy;
+assert.equal(button(quick,'apply-start').textContent,'Запустити всі');
+const busyGroup=snapshot();busyGroup.states['sensor.skyrc_mc3000_slot_3_status'].state='charge';
+check(quick).click();quick.hass=busyGroup;
 assert.equal(check(quick).checked,false,'One busy slot blocks the entire group');
 assert.equal(button(quick,'apply-start').disabled,true);
-quick.hass=phone;assert.equal(check(quick).disabled,true);
+const phoneGroup=snapshot();phoneGroup.states['switch.skyrc_mc3000_companion_app_mode'].state='on';
+quick.hass=phoneGroup;assert.equal(check(quick).disabled,true);
 quick.hass=snapshot();check(quick).click();
 const quickRevision=library.revision;
 button(quick,'apply-start').click();button(quick,'apply-start').click();await flush();
@@ -117,6 +123,59 @@ assert.equal(check(quick).checked,false);
 check(quick).click();rejectNext=true;button(quick,'apply-start').click();await flush();
 assert.equal(check(quick).checked,false,'Failure consumes the previous confirmation');
 assert.match(root(quick).getElementById('notice').textContent,/Помилка/);
+
+// The HA selection can differ from the last program reported by the charger.
+// Simulate an idle charger after reconnect, with LiFePO4 still in slots 2–4.
+library.profiles[0].program.charge_current=1.5;
+library.applied={};library.revision++;
+const mixedReport=snapshot();
+for(const n of [1,2,3,4]) mixedReport.states[`sensor.skyrc_mc3000_slot_${n}_status`].attributes={chemistry_code:n===1?0:1,mode_code:0};
+quick.hass=mixedReport;slot.hass=mixedReport;
+assert.equal(pick.value,'p1');
+assert.equal(root(quick).querySelector('label[for=slot-profile]').textContent,'Програма HA для всіх 4 слотів');
+assert.match(root(quick).getElementById('slot-summary').textContent,/1,5 А/);
+assert.equal(root(quick).getElementById('reported').textContent,'1 — Li-ion / Заряд · 2, 3, 4 — LiFePO₄ / Заряд');
+assert.equal(root(slot).getElementById('applied').textContent,'','An HA selection is not evidence of upload');
+assert.match(root(quick).getElementById('apply-hint').textContent,/передасть вибрану програму/);
+const previousCalls=calls.length, uploadRevision=library.revision;
+check(quick).click();button(quick,'apply-start').click();await flush();
+assert.deepEqual(calls.slice(previousCalls),[{domain:'skyrc_mc3000',service:'apply_profile',data:{
+  slots:[1,2,3,4],profile_id:'p1',revision:uploadRevision,confirmed_chemistry:'liion',start:true
+}}],'Start all must upload the selected profile, never start the old charger program');
+assert.match(root(slot).getElementById('applied').textContent,/Остання передача з HA/);
+assert.equal(root(quick).getElementById('applied').textContent,root(slot).getElementById('applied').textContent);
+const partialHistory=snapshot();
+delete partialHistory.states['sensor.skyrc_mc3000_programs'].attributes.applied[3];
+quick.hass=partialHistory;
+assert.equal(root(quick).getElementById('applied').hidden,true,'Partial history must not be shown for the whole group');
+const stale=structuredClone(mixedReport.states);
+stale['sensor.skyrc_mc3000_connection']={state:'connected',attributes:{stale:true}};
+quick.hass={...snapshot(),states:stale};
+assert.equal(root(quick).getElementById('reported').textContent,'Немає даних');
+const alternate=structuredClone(library.profiles[0]);
+alternate.id='alternate';alternate.name='LiFePO₄';
+Object.assign(alternate.program,{battery_type:'life',charge_current:0.6,charge_voltage:3600,maintenance_voltage:3550,discharge_voltage:2900});
+library.profiles.push(alternate);library.revision++;quick.hass=snapshot();
+const chooseAlternate=()=>{pick.value=alternate.id;pick.dispatchEvent(new win.Event('change',{bubbles:true}));};
+chooseAlternate();quick.hass=snapshot();assert.equal(pick.value,alternate.id,'Telemetry must preserve a deliberate group choice');
+const running=snapshot();
+for(const n of [1,2,3,4]) running.states[`sensor.skyrc_mc3000_slot_${n}_status`].state='charge';
+quick.hass=running;
+assert.equal(root(quick).getElementById('apply-hint').textContent,'Усі чотири слоти зайняті.');
+assert.equal(button(quick,'apply-start').disabled,true);
+assert.equal(root(quick).getElementById('applied').textContent,'Остання передача з HA · '+library.profiles[0].name);
+quick.hass=snapshot();
+check(quick).click();library.selected[2]=alternate.id;library.revision++;quick.hass=snapshot();
+assert.equal(pick.value,'','A change from another card invalidates the previous group choice');
+assert.equal(check(quick).checked,false);assert.equal(button(quick,'apply-start').disabled,true);
+chooseAlternate();check(quick).click();button(quick,'apply-start').click();await flush();
+assert.equal(calls.at(-1).data.profile_id,alternate.id);assert.equal(calls.at(-1).data.confirmed_chemistry,'life');
+assert.equal(button(slot,'apply-start').textContent,'Запустити');
+check(slot).click();button(slot,'apply-start').click();await flush();
+assert.equal(calls.at(-1).service,'apply_profile');assert.deepEqual(calls.at(-1).data.slots,[1]);
+assert.equal(calls.at(-1).data.profile_id,alternate.id);assert.equal(calls.at(-1).data.start,true);
+library.profiles.pop();library.selected={1:'p1',2:'p1',3:'p1',4:'p1'};library.applied={};library.revision++;
+console.log('PASS: selected HA profile, charger telemetry, upload history and upload-before-start remain distinct.');
 quick.remove();
 
 editor._load('p1');edit(editor,'name','Моя чернетка');library.profiles.push({...structuredClone(library.profiles[0]),id:'p2',name:'Інший профіль'});library.revision++;editor.hass=snapshot();assert.equal(field(editor,'name').value,'Моя чернетка');assert.equal(editor._conflict,true);
