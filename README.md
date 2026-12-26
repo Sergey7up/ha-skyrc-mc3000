@@ -3,7 +3,7 @@
 **Four slots. Saved programs. Local Bluetooth control.**
 
 [![Home Assistant 2026.1+](https://img.shields.io/badge/Home%20Assistant-2026.1%2B-18BCF2?logo=homeassistant&logoColor=white)](hacs.json)
-[![Preview 1.2.0b4](https://img.shields.io/badge/Preview-1.2.0b4-orange)](https://github.com/Sergey7up/ha-skyrc-mc3000/releases)
+[![Preview 1.2.0b5](https://img.shields.io/badge/Preview-1.2.0b5-orange)](https://github.com/Sergey7up/ha-skyrc-mc3000/releases/tag/v1.2.0b5)
 
 Monitor each battery, build a named program library, send settings to individual
 slots and inspect the charger's recorded voltage curves from Home Assistant.
@@ -14,7 +14,7 @@ no dedicated MC3000 firmware, cloud account or phone app is required.
 [Manage programs](#saved-programs) · [Check validation](#validation-and-limitations) ·
 [Read the protocol audit](docs/PROTOCOL.md)
 
-> **Prerelease:** `1.2.0b4` extends upstream v1.1.0. Core controls have been checked
+> **Prerelease:** `1.2.0b5` extends upstream v1.1.0. Core controls have been checked
 > on a physical charger; full capacity and 24-hour battery workflows remain
 > experimental and have automated coverage only. See the validation details below.
 
@@ -46,7 +46,7 @@ from HA's adapter or an ESPHome proxy. One charger is supported per HA instance.
    installations, open **HACS**. Add a custom repository of type **Integration**:
    `https://github.com/Sergey7up/ha-skyrc-mc3000`.
 2. Open **SkyRC MC3000** and download the desired version. This fork's preview
-   is `v1.2.0b4`. Check its [release notes](https://github.com/Sergey7up/ha-skyrc-mc3000/releases)
+   is `v1.2.0b5`. Check its [release notes](https://github.com/Sergey7up/ha-skyrc-mc3000/releases/tag/v1.2.0b5)
    and enable prerelease versions if your store hides them.
 3. Restart Home Assistant. Under **Settings → Devices & services → Add integration**,
    choose **SkyRC MC3000**, then select the charger or enter its Bluetooth address.
@@ -83,8 +83,14 @@ paused and its stop is verified before releasing Bluetooth.
 
 ## Dashboard
 
-Copy `www/mc3000-*-card.js` to `/config/www/mc3000/` and register these JavaScript
-modules under **Settings → Dashboards → Resources**:
+The dashboard cards are updated separately from the integration. For **Start all**
+with automatic profile upload, use the [current Programs card](www/mc3000-programs-card.js)
+with the [matching dashboard example](examples/skyrc-mc3000-advanced-dashboard.yaml).
+If upgrading an existing dashboard, remove any standalone start shortcuts next
+to the program pickers. Those shortcuts still start the programs in charger memory.
+
+Copy the [three card files](www/) to `/config/www/mc3000/` and register the
+JavaScript modules under **Settings → Dashboards → Resources**.
 
 ```text
 /local/mc3000/mc3000-programs-card.js?v=3
